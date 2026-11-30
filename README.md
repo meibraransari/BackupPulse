@@ -326,7 +326,7 @@ All operational settings, Swagger documentation toggles, notification webhooks, 
 - **Clean Single-Card Architecture**: Each integration and service is cleanly isolated in its own dedicated card, eliminating confusion between different email providers or notification channels:
   - 🌐 **Dynamic Swagger OpenAPI Docs**: Toggle interactive `/api/docs` on/off dynamically for production security hardening without rebuilding or restarting containers.
   - ⚡ **Alerts & Cron Settings**: Toggle instant failure alerts and customize the morning digest cron (e.g., `0 9 * * *`).
-  - ☁️ **Amazon AWS S3 Cloud Storage**: S3 bucket enablement, AWS region (e.g. `ap-south-1`), target bucket name (`iconflux-bucket`), IAM access keys or IAM roles toggle (`AWS_WITHOUT_KEY=true`), with a dedicated 1-click **Test S3 Storage** bucket diagnostic button.
+  - ☁️ **Amazon AWS S3 Cloud Storage**: S3 bucket enablement, AWS region (e.g. `ap-south-1`), target bucket name (`backuppulse-bucket`), IAM access keys or IAM roles toggle (`AWS_WITHOUT_KEY=true`), with a dedicated 1-click **Test S3 Storage** bucket diagnostic button.
   - 💬 **Google Chat**: Incoming Cards v2 webhook URL with a dedicated 1-click test button.
   - ✉️ **Email Dispatch (General)**: Toggle email delivery, select active provider (`smtp`, `sendgrid`, or `ses`), set sender identity, and define comma-separated recipients with a 1-click test dispatch button.
   - 📨 **SMTP Relay**: Dedicated host, port (`587` / `465` / `25`), TLS toggle, username, and masked password card.
@@ -776,7 +776,7 @@ BackupPulse validates the client token, creates a short-lived (default 15 minute
                  ▼
 ┌─────────────────────────────────┐
 │       Amazon AWS S3             │
-│   (iconflux-bucket / S3 Vault)  │
+│   (backuppulse-bucket / S3 Vault) │
 └─────────────────────────────────┘
 ```
 
@@ -792,7 +792,7 @@ These settings can be configured in `.env` or managed dynamically with **Zero-Re
 # ==========================================
 AWS_S3_ENABLED=true
 AWS_S3_REGION=ap-south-1
-AWS_S3_BUCKET=iconflux-bucket
+AWS_S3_BUCKET=backuppulse-bucket
 AWS_ACCESS_KEY_ID=AKIAxxxxxxxxxxxxxxxx
 AWS_SECRET_ACCESS_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
@@ -849,16 +849,16 @@ Clients can supply their token using any of the following standard mechanisms:
 ```json
 {
   "success": true,
-  "presignedUrl": "https://iconflux-bucket.s3.ap-south-1.amazonaws.com/backups/2026/11/production_app_20261130_1733000000000.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=...",
+  "presignedUrl": "https://backuppulse-bucket.s3.ap-south-1.amazonaws.com/backups/2026/11/production_app_20261130_1733000000000.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=...",
   "key": "backups/2026/11/production_app_20261130_1733000000000.zip",
-  "bucket": "iconflux-bucket",
+  "bucket": "backuppulse-bucket",
   "region": "ap-south-1",
   "expiresIn": 900,
   "uploadMethod": "PUT",
   "headers": {
     "Content-Type": "application/zip"
   },
-  "curlExample": "curl -X PUT -T \"production_app_20261130.zip\" -H \"Content-Type: application/zip\" \"https://iconflux-bucket.s3.ap-south-1.amazonaws.com/...\"",
+  "curlExample": "curl -X PUT -T \"production_app_20261130.zip\" -H \"Content-Type: application/zip\" \"https://backuppulse-bucket.s3.ap-south-1.amazonaws.com/...\"",
   "message": "Presigned upload URL generated successfully. Use HTTP PUT with provided headers to upload your archive."
 }
 ```

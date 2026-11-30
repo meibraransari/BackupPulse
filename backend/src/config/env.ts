@@ -106,7 +106,7 @@ export const config = {
   // 4. Amazon AWS S3 Storage Settings
   AWS_S3_ENABLED: process.env.AWS_S3_ENABLED !== 'false',
   AWS_S3_REGION: process.env.AWS_S3_REGION || process.env.AWS_DEFAULT_REGION || 'ap-south-1',
-  AWS_S3_BUCKET: process.env.AWS_S3_BUCKET || 'iconflux-bucket',
+  AWS_S3_BUCKET: process.env.AWS_S3_BUCKET || 'backuppulse-bucket',
   AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID || '',
   AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY || '',
   // false = pass explicit keys (DEV/QA/UAT); true = use IAM roles only (prod)

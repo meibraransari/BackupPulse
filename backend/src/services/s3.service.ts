@@ -55,7 +55,7 @@ class S3Service {
       throw new Error('AWS S3 cloud storage is currently disabled in System Settings (AWS_S3_ENABLED=false).');
     }
 
-    const bucket = config.AWS_S3_BUCKET || 'iconflux-bucket';
+    const bucket = config.AWS_S3_BUCKET || 'backuppulse-bucket';
     const region = config.AWS_S3_REGION || 'ap-south-1';
 
     if (!bucket) {

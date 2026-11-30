@@ -391,10 +391,10 @@ export const SETTING_DEFINITIONS: SettingDefinition[] = [
     key: 'AWS_S3_BUCKET',
     category: 'storage',
     label: 'AWS S3 Bucket Name',
-    description: 'Target Amazon S3 bucket name for backup archives (e.g. iconflux-bucket)',
+    description: 'Target Amazon S3 bucket name for backup archives (e.g. backuppulse-bucket)',
     isEncrypted: false,
     type: 'string',
-    getDefaultValue: () => config.AWS_S3_BUCKET || 'iconflux-bucket',
+    getDefaultValue: () => config.AWS_S3_BUCKET || 'backuppulse-bucket',
   },
   {
     key: 'AWS_WITHOUT_KEY',
@@ -568,7 +568,7 @@ export function syncConfigFromSettings(settingsMap: Map<string, string>): void {
     config.AWS_S3_REGION = settingsMap.get('AWS_S3_REGION') || 'ap-south-1';
   }
   if (settingsMap.has('AWS_S3_BUCKET')) {
-    config.AWS_S3_BUCKET = settingsMap.get('AWS_S3_BUCKET') || 'iconflux-bucket';
+    config.AWS_S3_BUCKET = settingsMap.get('AWS_S3_BUCKET') || 'backuppulse-bucket';
   }
   if (settingsMap.has('AWS_WITHOUT_KEY')) {
     config.AWS_WITHOUT_KEY = settingsMap.get('AWS_WITHOUT_KEY') === 'true';
