@@ -710,6 +710,10 @@ Exposed directly within the **Deploy New Server Wizard** under the **🩺 Pre-Fl
 | `POST` | `/api/v1/storage/s3/presigned-url` | Generate S3 PutObject presigned URL after client token validation | `x-api-key` / Scoped Token / Bearer JWT |
 | `GET` | `/api/v1/storage/s3/presigned-url` | Query-param variant of presigned URL generation | `x-api-key` / Scoped Token / Bearer JWT |
 | `POST` | `/api/v1/backups/presigned-url` | Direct backup alias for presigned URL generation | `x-api-key` / Scoped Token / Bearer JWT |
+| `GET` | `/api/v1/storage/projects` | List all project S3 bucket mappings (Option C Hierarchical Hybrid) | Bearer JWT (Admin/Operator) |
+| `POST` | `/api/v1/storage/projects` | Create or update project S3 bucket & region mapping | Bearer JWT (Admin) |
+| `DELETE` | `/api/v1/storage/projects/:id` | Remove project S3 bucket mapping | Bearer JWT (Admin) |
+| `POST` | `/api/v1/storage/test-bucket` | Test connectivity to specific S3 bucket and region | Bearer JWT (Admin) |
 | `POST` | `/api/v1/auth/login` | Admin/Operator/Viewer authentication (rate limit: 10/min) | None |
 | `GET` | `/api/v1/auth/me` | Current session user profile & permissions | Bearer JWT |
 | `GET` | `/api/v1/dashboard/stats` | 24h & all-time summary KPIs | Bearer JWT |
@@ -807,6 +811,46 @@ AWS_WITHOUT_KEY=false
 2. **IAM Role Delegation (`AWS_WITHOUT_KEY=true`)**:
    - Production-hardened mode for workloads running on **AWS EC2** (Instance Profile), **Amazon ECS** (Task Role), or **Amazon EKS** (IRSA / Pod Identity).
    - When set to `true`, explicit keys are ignored and the AWS SDK v3 automatically assumes the host environment's attached IAM role.
+
+---
+
+### 🗄️ Multi-Bucket Mapping per Project (Option C: Hierarchical Hybrid)
+
+BackupPulse provides enterprise multi-bucket and multi-region routing. Instead of hardcoding a bucket to every individual server token or restricting the hub to a single bucket, BackupPulse implements a **3-tier cascading resolution hierarchy**:
+
+```
+                       Client Request (Token)
+                                │
+                                ▼
+         ┌──────────────────────────────────────────────┐
+         │ 1. Token-Level Direct Override               │
+         │    Does this specific API Key have a custom  │──(Yes)──► Use Token's S3 Bucket & Region
+         │    dedicated S3 bucket assigned?             │
+         └──────────────────────┬───────────────────────┘
+                                │ (No)
+                                ▼
+         ┌──────────────────────────────────────────────┐
+         │ 2. Project Storage Vault Mapping             │
+         │    Does the token's Project (e.g. "fintech") │──(Yes)──► Use Project's Designated
+         │    have an S3 Bucket mapped in registry?     │           S3 Bucket & Region
+         └──────────────────────┬───────────────────────┘
+                                │ (No)
+                                ▼
+         ┌──────────────────────────────────────────────┐
+         │ 3. Global System Fallback                    │
+         │    Default to system AWS_S3_BUCKET           │─────────► Use Global Default Bucket
+         │    (e.g., "backuppulse-bucket")              │
+         └──────────────────────────────────────────────┘
+```
+
+#### Managing Project S3 Mappings
+Administrators can configure project mappings directly in the dashboard under **System Settings -> Amazon AWS S3 Cloud Storage -> Project S3 Bucket Mappings**, or programmatically via REST API:
+- `GET /api/v1/storage/projects`: List all configured project storage mappings.
+- `POST /api/v1/storage/projects`: Create or update a project mapping (`{ projectName, s3Bucket, s3Region, s3Prefix, description }`).
+- `DELETE /api/v1/storage/projects/:id`: Remove a project mapping (tokens automatically revert to system default).
+- `POST /api/v1/storage/test-bucket`: Test connectivity to any custom S3 bucket and region (`{ bucket, region }`).
+
+In the **API Keys Management** modal, selecting a project automatically shows its inherited S3 bucket badge, with an optional accordion to specify a direct bucket override for special vendor tokens.
 
 ---
 

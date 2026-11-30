@@ -29,6 +29,8 @@ export async function apiKeyRoutes(fastify: FastifyInstance) {
           keyPrefix: true,
           serverId: true,
           projectName: true,
+          s3Bucket: true,
+          s3Region: true,
           createdBy: true,
           isActive: true,
           lastUsedAt: true,
@@ -58,6 +60,8 @@ export async function apiKeyRoutes(fastify: FastifyInstance) {
             name: { type: 'string', minLength: 2, maxLength: 100 },
             serverId: { type: 'string' },
             projectName: { type: 'string' },
+            s3Bucket: { type: 'string', description: 'Optional S3 bucket direct override for this token' },
+            s3Region: { type: 'string', description: 'Optional S3 region override for this token' },
             expiresInDays: { type: 'integer', minimum: 1 },
           },
         },
@@ -69,7 +73,7 @@ export async function apiKeyRoutes(fastify: FastifyInstance) {
         return reply.status(403).send({ error: 'Forbidden: Admin privilege required' });
       }
 
-      const { name, serverId, projectName, expiresInDays } = request.body;
+      const { name, serverId, projectName, s3Bucket, s3Region, expiresInDays } = request.body;
 
       // Generate a secure 32-byte cryptographically random token
       const rawToken = 'bkp_' + crypto.randomBytes(24).toString('hex');
@@ -88,6 +92,8 @@ export async function apiKeyRoutes(fastify: FastifyInstance) {
           keyPrefix,
           serverId: serverId?.trim() || null,
           projectName: projectName?.trim() || null,
+          s3Bucket: s3Bucket?.trim() || null,
+          s3Region: s3Region?.trim() || null,
           createdBy: user.username,
           isActive: true,
           expiresAt,
@@ -98,6 +104,8 @@ export async function apiKeyRoutes(fastify: FastifyInstance) {
           keyPrefix: true,
           serverId: true,
           projectName: true,
+          s3Bucket: true,
+          s3Region: true,
           createdBy: true,
           isActive: true,
           expiresAt: true,
@@ -121,6 +129,8 @@ export async function apiKeyRoutes(fastify: FastifyInstance) {
           name,
           serverId: serverId?.trim() || null,
           projectName: projectName?.trim() || null,
+          s3Bucket: s3Bucket?.trim() || null,
+          s3Region: s3Region?.trim() || null,
           expiresInDays: expiresInDays || null,
           keyPrefix,
         },

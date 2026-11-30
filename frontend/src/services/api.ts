@@ -12,6 +12,7 @@ import {
   User,
   UserLoginLog,
   ApiKeyItem,
+  ProjectStorageConfig,
   SlaHeatmapResponse,
   SystemSettingsResponse,
   AdminAuditLogItem,
@@ -356,6 +357,8 @@ export const api = {
     name: string;
     serverId?: string;
     projectName?: string;
+    s3Bucket?: string;
+    s3Region?: string;
     expiresInDays?: number;
   }): Promise<{ success: boolean; message: string; key: string; apiKey: ApiKeyItem }> {
     return request('/api/v1/api-keys', {
@@ -496,6 +499,37 @@ export const api = {
     return request('/api/v1/storage/s3/presigned-url', {
       method: 'POST',
       body: JSON.stringify(params),
+    });
+  },
+
+  // Multi-Bucket Project Storage Mappings (Option C Hierarchical Hybrid)
+  async getProjectStorageConfigs(): Promise<{ success: boolean; data: ProjectStorageConfig[] }> {
+    return request<{ success: boolean; data: ProjectStorageConfig[] }>('/api/v1/storage/projects');
+  },
+
+  async saveProjectStorageConfig(data: {
+    projectName: string;
+    s3Bucket: string;
+    s3Region?: string;
+    s3Prefix?: string;
+    description?: string;
+  }): Promise<{ success: boolean; data: ProjectStorageConfig; message: string }> {
+    return request('/api/v1/storage/projects', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteProjectStorageConfig(id: string): Promise<{ success: boolean; message: string }> {
+    return request(`/api/v1/storage/projects/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async testS3Bucket(bucket: string, region?: string): Promise<{ success: boolean; message: string; details?: any }> {
+    return request('/api/v1/storage/test-bucket', {
+      method: 'POST',
+      body: JSON.stringify({ bucket, region }),
     });
   },
 

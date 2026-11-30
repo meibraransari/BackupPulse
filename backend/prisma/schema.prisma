@@ -32,6 +32,8 @@ model ApiKey {
   keyPrefix   String    @map("key_prefix")
   serverId    String?   @map("server_id")
   projectName String?   @map("project_name")
+  s3Bucket    String?   @map("s3_bucket")
+  s3Region    String?   @map("s3_region")
   createdBy   String?   @map("created_by")
   isActive    Boolean   @default(true) @map("is_active")
   lastUsedAt  DateTime? @map("last_used_at")
@@ -44,6 +46,20 @@ model ApiKey {
   @@index([serverId])
   @@index([projectName])
   @@map("api_keys")
+}
+
+model ProjectStorageConfig {
+  id          String   @id @default(uuid())
+  projectName String   @unique @map("project_name")
+  s3Bucket    String   @map("s3_bucket")
+  s3Region    String?  @map("s3_region")
+  s3Prefix    String?  @map("s3_prefix")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([projectName])
+  @@map("project_storage_configs")
 }
 
 model BackupReport {

@@ -122,12 +122,25 @@ export interface ApiKeyItem {
   keyPrefix: string;
   serverId?: string | null;
   projectName?: string | null;
+  s3Bucket?: string | null;
+  s3Region?: string | null;
   createdBy?: string | null;
   isActive: boolean;
   lastUsedAt?: string | null;
   expiresAt?: string | null;
   revokedAt?: string | null;
   createdAt: string;
+}
+
+export interface ProjectStorageConfig {
+  id: string;
+  projectName: string;
+  s3Bucket: string;
+  s3Region?: string | null;
+  s3Prefix?: string | null;
+  description?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ServerFleetItem {

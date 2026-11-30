@@ -19,9 +19,10 @@ import {
   RotateCcw,
   ChevronLeft,
   ChevronRight,
+  Cloud,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { ApiKeyItem, User } from '../types';
+import { ApiKeyItem, User, ProjectStorageConfig } from '../types';
 import { useTimezone } from '../context/TimezoneContext';
 
 interface ApiKeyColumnConfig {
@@ -34,25 +35,27 @@ interface ApiKeyColumnConfig {
 }
 
 const API_KEY_COLUMNS: ApiKeyColumnConfig[] = [
-  { key: 'name', label: 'Token Name', defaultWidth: 230, minWidth: 150, resizable: true },
-  { key: 'prefix', label: 'Key Prefix', defaultWidth: 130, minWidth: 100, resizable: true },
-  { key: 'server', label: 'Server Scope', defaultWidth: 125, minWidth: 90, resizable: true },
-  { key: 'project', label: 'Project Scope', defaultWidth: 160, minWidth: 110, resizable: true },
+  { key: 'name', label: 'Token Name', defaultWidth: 220, minWidth: 150, resizable: true },
+  { key: 'prefix', label: 'Key Prefix', defaultWidth: 125, minWidth: 100, resizable: true },
+  { key: 'server', label: 'Server Scope', defaultWidth: 120, minWidth: 90, resizable: true },
+  { key: 'project', label: 'Project Scope', defaultWidth: 150, minWidth: 110, resizable: true },
+  { key: 'storage', label: 'S3 Storage Vault', defaultWidth: 160, minWidth: 120, resizable: true },
   { key: 'status', label: 'Status', defaultWidth: 95, minWidth: 80, resizable: true },
-  { key: 'lastUsed', label: 'Last Used', defaultWidth: 135, minWidth: 100, resizable: true },
-  { key: 'expires', label: 'Expires', defaultWidth: 135, minWidth: 100, resizable: true },
-  { key: 'actions', label: 'Actions', defaultWidth: 155, minWidth: 125, resizable: true, align: 'right' },
+  { key: 'lastUsed', label: 'Last Used', defaultWidth: 130, minWidth: 100, resizable: true },
+  { key: 'expires', label: 'Expires', defaultWidth: 130, minWidth: 100, resizable: true },
+  { key: 'actions', label: 'Actions', defaultWidth: 150, minWidth: 125, resizable: true, align: 'right' },
 ];
 
 const DEFAULT_APIKEY_COL_WIDTHS: Record<string, number> = {
-  name: 230,
-  prefix: 130,
-  server: 125,
-  project: 160,
+  name: 220,
+  prefix: 125,
+  server: 120,
+  project: 150,
+  storage: 160,
   status: 95,
-  lastUsed: 135,
-  expires: 135,
-  actions: 155,
+  lastUsed: 130,
+  expires: 130,
+  actions: 150,
 };
 
 const STORAGE_KEY_APIKEY_COL_WIDTHS = 'backuppulse_apikey_col_widths_v1';
@@ -76,6 +79,10 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, use
   const [serverId, setServerId] = useState<string>('');
   const [projectName, setProjectName] = useState<string>('');
   const [expiryDays, setExpiryDays] = useState<string>('0');
+  const [customS3Bucket, setCustomS3Bucket] = useState<string>('');
+  const [customS3Region, setCustomS3Region] = useState<string>('ap-south-1');
+  const [showS3Override, setShowS3Override] = useState<boolean>(false);
+  const [projectStorageConfigs, setProjectStorageConfigs] = useState<ProjectStorageConfig[]>([]);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -214,8 +221,14 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, use
     if (!isOpen) return;
     setLoading(true);
     try {
-      const res = await api.getApiKeys();
-      setKeys(res.data);
+      const [resKeys, resStorage] = await Promise.all([
+        api.getApiKeys(),
+        api.getProjectStorageConfigs().catch(() => ({ success: true, data: [] })),
+      ]);
+      setKeys(resKeys.data);
+      if (resStorage && resStorage.data) {
+        setProjectStorageConfigs(resStorage.data);
+      }
     } catch (err: any) {
       console.error('Failed to fetch API keys:', err);
     } finally {
@@ -251,6 +264,8 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, use
         name: name.trim(),
         serverId: serverId.trim() || undefined,
         projectName: projectName.trim() || undefined,
+        s3Bucket: showS3Override && customS3Bucket.trim() ? customS3Bucket.trim().toLowerCase() : undefined,
+        s3Region: showS3Override && customS3Region.trim() ? customS3Region.trim() : undefined,
         expiresInDays: Number(expiryDays) > 0 ? Number(expiryDays) : undefined,
       });
 
@@ -260,6 +275,9 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, use
       setServerId('');
       setProjectName('');
       setExpiryDays('0');
+      setCustomS3Bucket('');
+      setCustomS3Region('ap-south-1');
+      setShowS3Override(false);
       fetchKeys();
     } catch (err: any) {
       setFormError(err.message || 'Failed to generate API token');
@@ -484,6 +502,27 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, use
                 <p className="text-[10px] text-slate-500 mt-1">
                   Matches project_name. Leave empty to allow any project.
                 </p>
+                {projectName.trim() && (
+                  <div className="mt-1.5 flex items-center space-x-1.5 text-[10px]">
+                    {(() => {
+                      const match = projectStorageConfigs.find(
+                        (p) => p.projectName.toLowerCase() === projectName.trim().toLowerCase()
+                      );
+                      if (match) {
+                        return (
+                          <span className="text-cyan-300 font-mono bg-cyan-950/60 border border-cyan-800/60 px-1.5 py-0.5 rounded truncate" title={`Mapped S3 Bucket: ${match.s3Bucket} (${match.s3Region || 'ap-south-1'})`}>
+                            ☁️ Inherits S3: <b>{match.s3Bucket}</b>
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="text-slate-400 font-mono bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded">
+                          🌐 Inherits System Default S3 Bucket
+                        </span>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -500,6 +539,50 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, use
                   <option value="365">1 Year (365 Days)</option>
                 </select>
               </div>
+            </div>
+
+            {/* Direct S3 Storage Override Accordion (Option C Hierarchical Hybrid) */}
+            <div className="border border-slate-800/80 rounded-xl bg-slate-900/40 p-3 space-y-2">
+              <label className="flex items-center space-x-2 cursor-pointer text-xs font-semibold text-slate-300 select-none">
+                <input
+                  type="checkbox"
+                  checked={showS3Override}
+                  onChange={(e) => setShowS3Override(e.target.checked)}
+                  className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-0"
+                />
+                <span className="flex items-center space-x-1.5">
+                  <Cloud className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Direct S3 Storage Override for this Token (Optional)</span>
+                </span>
+              </label>
+
+              {showS3Override && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs animate-in fade-in">
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-medium">Custom S3 Bucket Name</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. custom-partner-vault"
+                      value={customS3Bucket}
+                      onChange={(e) => setCustomS3Bucket(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono focus:outline-none focus:border-amber-500"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Overrides both project mapping and system default for this token.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-medium">Custom AWS Region</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. ap-south-1, us-east-1"
+                      value={customS3Region}
+                      onChange={(e) => setCustomS3Region(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end space-x-2 pt-2">
@@ -689,6 +772,49 @@ export const ApiKeysModal: React.FC<ApiKeysModalProps> = ({ isOpen, onClose, use
                           ) : (
                             <span className="text-slate-500 text-[11px] whitespace-nowrap">All Projects</span>
                           )}
+                        </td>
+
+                        <td className="py-3 px-4 overflow-hidden border-r border-slate-800/40 last:border-r-0">
+                          {(() => {
+                            const overrideBucket = item.s3Bucket;
+                            const projectMatch = item.projectName
+                              ? projectStorageConfigs.find(
+                                  (p) => p.projectName.toLowerCase() === item.projectName?.toLowerCase()
+                                )
+                              : null;
+
+                            if (overrideBucket) {
+                              return (
+                                <span
+                                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-950/80 text-amber-300 border border-amber-800/50 truncate max-w-full"
+                                  title={`Direct Token Override: ${overrideBucket} (${item.s3Region || 'ap-south-1'})`}
+                                >
+                                  <Cloud className="h-3 w-3 shrink-0 text-amber-400" />
+                                  <span className="truncate">⚡ {overrideBucket}</span>
+                                </span>
+                              );
+                            }
+                            if (projectMatch) {
+                              return (
+                                <span
+                                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-950/80 text-cyan-300 border border-cyan-800/50 truncate max-w-full"
+                                  title={`Inherited from project "${projectMatch.projectName}": ${projectMatch.s3Bucket} (${projectMatch.s3Region || 'ap-south-1'})`}
+                                >
+                                  <Cloud className="h-3 w-3 shrink-0 text-cyan-400" />
+                                  <span className="truncate">☁️ {projectMatch.s3Bucket}</span>
+                                </span>
+                              );
+                            }
+                            return (
+                              <span
+                                className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-900 text-slate-400 border border-slate-800 truncate max-w-full"
+                                title="Inherits System Default Bucket (backuppulse-bucket)"
+                              >
+                                <Cloud className="h-3 w-3 shrink-0 text-slate-500" />
+                                <span className="truncate">Default Bucket</span>
+                              </span>
+                            );
+                          })()}
                         </td>
 
                         <td className="py-3 px-4 overflow-hidden whitespace-nowrap border-r border-slate-800/40 last:border-r-0">

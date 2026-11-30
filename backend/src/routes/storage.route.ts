@@ -220,22 +220,40 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
 
     const contentType = body.contentType || query.contentType;
     const expiresIn = body.expiresIn || query.expiresIn;
-    const prefix = body.prefix || query.prefix || 'backups';
+    const prefix = body.prefix || query.prefix;
     const projectName = body.projectName || query.projectName || authResult.keyRecord?.projectName;
     const serverName = body.serverName || query.serverName || authResult.keyRecord?.serverId;
+    const requestedBucket = body.bucket || query.bucket;
 
-    // 3. Generate Presigned URL via S3 Service
+    // Security check: If keyRecord is scoped to a specific project, ensure client doesn't attempt to spoof another project
+    if (authResult.keyRecord?.projectName && projectName && authResult.keyRecord.projectName !== projectName) {
+      return reply.status(403).send({
+        error: `Forbidden: This API token is scoped exclusively to project "${authResult.keyRecord.projectName}" and cannot generate upload URLs for project "${projectName}".`,
+      });
+    }
+
+    // 3. Resolve Storage Configuration via Option C (Hierarchical Hybrid Cascade)
+    const storageConfig = await s3Service.resolveStorageConfig({
+      tokenRecord: authResult.keyRecord,
+      requestedProject: projectName,
+      requestedBucket,
+      isMaster: authResult.isMaster,
+    });
+
+    // 4. Generate Presigned URL via S3 Service
     try {
       const result = await s3Service.generatePresignedUrl({
         filename,
+        bucket: storageConfig.bucket,
+        region: storageConfig.region,
         contentType,
         expiresIn: expiresIn ? parseInt(expiresIn, 10) : undefined,
-        prefix,
+        prefix: prefix || storageConfig.prefix || 'backups',
         projectName,
         serverName,
       });
 
-      // 4. Governance Audit Trail
+      // 5. Governance Audit Trail
       recordAuditLog({
         ...getRequestMetadata(request),
         userId: (request as any).user?.id || null,
@@ -251,11 +269,14 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
           expiresIn: result.expiresIn,
           authenticatedAs: authResult.username,
           isMaster: authResult.isMaster,
+          resolutionSource: storageConfig.source,
+          mappedProject: storageConfig.projectName,
         },
       }).catch(() => {});
 
       return reply.send({
         ...result,
+        resolutionSource: storageConfig.source,
         message: 'Presigned upload URL generated successfully. Use HTTP PUT with provided headers to upload your archive.',
       });
     } catch (err: any) {
@@ -306,4 +327,218 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
   }, handlePresignedUrlRequest);
+
+  // ==============================================================================
+  // Multi-Bucket Project Storage Configuration CRUD Endpoints (Option C)
+  // ==============================================================================
+
+  // List all project storage mappings
+  fastify.get(
+    '/api/v1/storage/projects',
+    {
+      preValidation: [(fastify as any).authenticate],
+      schema: {
+        description: 'List all project-to-bucket S3 storage mappings (Option C Hierarchical Hybrid)',
+        tags: ['Storage & Presigned URLs'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    async (request: any, reply: any) => {
+      try {
+        const mappings = await prisma.projectStorageConfig.findMany({
+          orderBy: { projectName: 'asc' },
+        });
+        return reply.send({ success: true, data: mappings });
+      } catch (err: any) {
+        return reply.status(500).send({ error: 'Failed to retrieve project storage mappings: ' + err.message });
+      }
+    }
+  );
+
+  // Create or Update a project storage mapping (Admin only)
+  fastify.post(
+    '/api/v1/storage/projects',
+    {
+      preValidation: [(fastify as any).authenticate],
+      schema: {
+        description: 'Create or update project S3 bucket and region mapping',
+        tags: ['Storage & Presigned URLs'],
+        security: [{ bearerAuth: [] }],
+        body: {
+          type: 'object',
+          required: ['projectName', 's3Bucket'],
+          properties: {
+            projectName: { type: 'string', minLength: 2, maxLength: 100 },
+            s3Bucket: { type: 'string', minLength: 3, maxLength: 63 },
+            s3Region: { type: 'string', default: 'ap-south-1' },
+            s3Prefix: { type: 'string', default: 'backups' },
+            description: { type: 'string' },
+          },
+        },
+      },
+    },
+    async (request: any, reply: any) => {
+      const user = request.user;
+      if (user?.role !== 'admin') {
+        return reply.status(403).send({ error: 'Only administrators can configure project storage mappings.' });
+      }
+
+      const { projectName, s3Bucket, s3Region, s3Prefix, description } = request.body;
+
+      if (!projectName || !projectName.trim()) {
+        return reply.status(400).send({ error: 'Project name is required.' });
+      }
+      if (!s3Bucket || !s3Bucket.trim()) {
+        return reply.status(400).send({ error: 'S3 bucket name is required.' });
+      }
+
+      const cleanProject = projectName.trim();
+      const cleanBucket = s3Bucket.trim().toLowerCase();
+      const cleanRegion = (s3Region || config.AWS_S3_REGION || 'ap-south-1').trim();
+      const cleanPrefix = (s3Prefix || 'backups').trim();
+
+      try {
+        const mapping = await prisma.projectStorageConfig.upsert({
+          where: { projectName: cleanProject },
+          update: {
+            s3Bucket: cleanBucket,
+            s3Region: cleanRegion,
+            s3Prefix: cleanPrefix,
+            description: description?.trim() || null,
+          },
+          create: {
+            projectName: cleanProject,
+            s3Bucket: cleanBucket,
+            s3Region: cleanRegion,
+            s3Prefix: cleanPrefix,
+            description: description?.trim() || null,
+          },
+        });
+
+        recordAuditLog({
+          ...getRequestMetadata(request),
+          userId: user.id,
+          username: user.username,
+          userRole: user.role,
+          action: 'PROJECT_STORAGE_CONFIG_SAVED',
+          category: 'SYSTEM',
+          targetResource: cleanProject,
+          details: {
+            projectName: cleanProject,
+            s3Bucket: cleanBucket,
+            s3Region: cleanRegion,
+            s3Prefix: cleanPrefix,
+          },
+        }).catch(() => {});
+
+        return reply.send({
+          success: true,
+          data: mapping,
+          message: `Successfully mapped project "${cleanProject}" to S3 bucket "${cleanBucket}" (${cleanRegion}).`,
+        });
+      } catch (err: any) {
+        return reply.status(400).send({ error: 'Failed to save project storage mapping: ' + err.message });
+      }
+    }
+  );
+
+  // Delete a project storage mapping (Admin only)
+  fastify.delete(
+    '/api/v1/storage/projects/:id',
+    {
+      preValidation: [(fastify as any).authenticate],
+      schema: {
+        description: 'Delete a project S3 bucket mapping by ID',
+        tags: ['Storage & Presigned URLs'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string' },
+          },
+        },
+      },
+    },
+    async (request: any, reply: any) => {
+      const user = request.user;
+      if (user?.role !== 'admin') {
+        return reply.status(403).send({ error: 'Only administrators can delete project storage mappings.' });
+      }
+
+      const { id } = request.params;
+
+      try {
+        const existing = await prisma.projectStorageConfig.findUnique({
+          where: { id },
+        });
+
+        if (!existing) {
+          return reply.status(404).send({ error: 'Project storage mapping not found.' });
+        }
+
+        await prisma.projectStorageConfig.delete({
+          where: { id },
+        });
+
+        recordAuditLog({
+          ...getRequestMetadata(request),
+          userId: user.id,
+          username: user.username,
+          userRole: user.role,
+          action: 'PROJECT_STORAGE_CONFIG_DELETED',
+          category: 'SYSTEM',
+          targetResource: existing.projectName,
+          details: {
+            id,
+            projectName: existing.projectName,
+            s3Bucket: existing.s3Bucket,
+            s3Region: existing.s3Region,
+          },
+        }).catch(() => {});
+
+        return reply.send({
+          success: true,
+          message: `Successfully removed S3 storage mapping for project "${existing.projectName}". Tokens will now fall back to the system default bucket.`,
+        });
+      } catch (err: any) {
+        return reply.status(400).send({ error: 'Failed to delete project storage mapping: ' + err.message });
+      }
+    }
+  );
+
+  // Test custom S3 bucket connection directly
+  fastify.post(
+    '/api/v1/storage/test-bucket',
+    {
+      preValidation: [(fastify as any).authenticate],
+      schema: {
+        description: 'Test connectivity to a specific S3 bucket and region',
+        tags: ['Storage & Presigned URLs'],
+        security: [{ bearerAuth: [] }],
+        body: {
+          type: 'object',
+          required: ['bucket'],
+          properties: {
+            bucket: { type: 'string' },
+            region: { type: 'string' },
+          },
+        },
+      },
+    },
+    async (request: any, reply: any) => {
+      const user = request.user;
+      if (user?.role !== 'admin') {
+        return reply.status(403).send({ error: 'Only administrators can test S3 bucket connections.' });
+      }
+
+      const { bucket, region } = request.body;
+      const result = await s3Service.testS3Connection(bucket, region);
+
+      if (!result.success) {
+        return reply.status(400).send(result);
+      }
+      return reply.send(result);
+    }
+  );
 }

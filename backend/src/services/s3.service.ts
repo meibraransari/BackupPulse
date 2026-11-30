@@ -1,9 +1,12 @@
 import { S3Client, PutObjectCommand, S3ClientConfig } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { config } from '../config/env';
+import { prisma } from '../db/prisma';
 
 export interface PresignedUrlRequestParams {
   filename: string;
+  bucket?: string;
+  region?: string;
   contentType?: string;
   expiresIn?: number; // seconds, default 900 (15 min)
   prefix?: string;    // default 'backups'
@@ -23,16 +26,34 @@ export interface PresignedUrlResult {
     'Content-Type': string;
   };
   curlExample: string;
+  resolutionSource?: 'TOKEN_OVERRIDE' | 'PROJECT_MAPPING' | 'SYSTEM_DEFAULT';
+}
+
+export interface StorageResolutionResult {
+  bucket: string;
+  region: string;
+  prefix: string;
+  projectName?: string;
+  source: 'TOKEN_OVERRIDE' | 'PROJECT_MAPPING' | 'SYSTEM_DEFAULT';
 }
 
 class S3Service {
+  private clientCache: Map<string, S3Client> = new Map();
+
   /**
-   * Instantiate and return configured S3Client.
+   * Instantiate and return configured S3Client for a specific region.
    * If AWS_WITHOUT_KEY is true, uses IAM role / default credential provider chain (production).
    * If false, passes explicit accessKeyId & secretAccessKey (DEV/QA/UAT).
    */
-  getS3Client(): S3Client {
-    const region = config.AWS_S3_REGION || 'ap-south-1';
+  getS3Client(targetRegion?: string): S3Client {
+    const region = targetRegion || config.AWS_S3_REGION || 'ap-south-1';
+    
+    // Check in-memory cache to reuse client connections
+    const cached = this.clientCache.get(region);
+    if (cached) {
+      return cached;
+    }
+
     const clientOptions: S3ClientConfig = {
       region,
     };
@@ -44,7 +65,79 @@ class S3Service {
       };
     }
 
-    return new S3Client(clientOptions);
+    const client = new S3Client(clientOptions);
+    this.clientCache.set(region, client);
+    return client;
+  }
+
+  /**
+   * Resolve storage bucket & region using Option C (Hierarchical Hybrid Cascade):
+   * 1. Token Direct Override: keyRecord.s3Bucket
+   * 2. Project Mapping: Look up ProjectStorageConfig by projectName
+   * 3. Global System Fallback: config.AWS_S3_BUCKET & config.AWS_S3_REGION
+   */
+  async resolveStorageConfig(options: {
+    tokenRecord?: any;
+    requestedProject?: string;
+    requestedBucket?: string;
+    isMaster?: boolean;
+  }): Promise<StorageResolutionResult> {
+    const { tokenRecord, requestedProject, requestedBucket, isMaster } = options;
+
+    // Tier 1: Token explicit direct override
+    if (tokenRecord?.s3Bucket && tokenRecord.s3Bucket.trim()) {
+      return {
+        bucket: tokenRecord.s3Bucket.trim(),
+        region: tokenRecord.s3Region?.trim() || config.AWS_S3_REGION || 'ap-south-1',
+        prefix: 'backups',
+        projectName: tokenRecord.projectName || requestedProject,
+        source: 'TOKEN_OVERRIDE',
+      };
+    }
+
+    // Determine target project name
+    const effectiveProject = tokenRecord?.projectName || requestedProject;
+
+    // Tier 2: Project Storage Config Mapping in database
+    if (effectiveProject && effectiveProject.trim()) {
+      try {
+        const projectConfig = await prisma.projectStorageConfig.findUnique({
+          where: { projectName: effectiveProject.trim() },
+        });
+
+        if (projectConfig && projectConfig.s3Bucket) {
+          return {
+            bucket: projectConfig.s3Bucket.trim(),
+            region: projectConfig.s3Region?.trim() || config.AWS_S3_REGION || 'ap-south-1',
+            prefix: projectConfig.s3Prefix?.trim() || 'backups',
+            projectName: effectiveProject.trim(),
+            source: 'PROJECT_MAPPING',
+          };
+        }
+      } catch (err) {
+        // If query fails, proceed to Tier 3 fallback
+      }
+    }
+
+    // Master key explicit override (if allowed for admin requests)
+    if (isMaster && requestedBucket && requestedBucket.trim()) {
+      return {
+        bucket: requestedBucket.trim(),
+        region: config.AWS_S3_REGION || 'ap-south-1',
+        prefix: 'backups',
+        projectName: effectiveProject,
+        source: 'TOKEN_OVERRIDE',
+      };
+    }
+
+    // Tier 3: Global System Default Fallback
+    return {
+      bucket: config.AWS_S3_BUCKET || 'backuppulse-bucket',
+      region: config.AWS_S3_REGION || 'ap-south-1',
+      prefix: 'backups',
+      projectName: effectiveProject,
+      source: 'SYSTEM_DEFAULT',
+    };
   }
 
   /**
@@ -55,11 +148,11 @@ class S3Service {
       throw new Error('AWS S3 cloud storage is currently disabled in System Settings (AWS_S3_ENABLED=false).');
     }
 
-    const bucket = config.AWS_S3_BUCKET || 'backuppulse-bucket';
-    const region = config.AWS_S3_REGION || 'ap-south-1';
+    const bucket = params.bucket || config.AWS_S3_BUCKET || 'backuppulse-bucket';
+    const region = params.region || config.AWS_S3_REGION || 'ap-south-1';
 
     if (!bucket) {
-      throw new Error('AWS_S3_BUCKET is not configured.');
+      throw new Error('AWS S3 bucket is not configured or resolved.');
     }
 
     // Clean and sanitize filename (prevent path traversal)
@@ -86,7 +179,7 @@ class S3Service {
 
     const expiresIn = Math.min(Math.max(params.expiresIn ? Number(params.expiresIn) : 900, 60), 86400); // 1 min to 24 hours
 
-    const s3Client = this.getS3Client();
+    const s3Client = this.getS3Client(region);
 
     const command = new PutObjectCommand({
       Bucket: bucket,
@@ -121,16 +214,21 @@ class S3Service {
   /**
    * Test S3 connectivity & configuration by generating a diagnostic sample presigned URL.
    */
-  async testS3Connection(): Promise<{ success: boolean; message: string; details?: any }> {
-    if (!config.AWS_S3_BUCKET) {
+  async testS3Connection(customBucket?: string, customRegion?: string): Promise<{ success: boolean; message: string; details?: any }> {
+    const bucket = customBucket || config.AWS_S3_BUCKET || 'backuppulse-bucket';
+    const region = customRegion || config.AWS_S3_REGION || 'ap-south-1';
+
+    if (!bucket) {
       return {
         success: false,
-        message: 'AWS_S3_BUCKET name is not configured in settings.',
+        message: 'AWS S3 bucket name is not configured in settings.',
       };
     }
 
     try {
       const sample = await this.generatePresignedUrl({
+        bucket,
+        region,
         filename: 'connection_test_diagnostic.zip',
         expiresIn: 300,
         prefix: 'diagnostics',

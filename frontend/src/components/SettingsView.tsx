@@ -28,9 +28,11 @@ import {
   AlertTriangle,
   Trash2,
   HardDrive,
+  Plus,
+  FolderGit2,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { SystemSettingItem, SystemSettingsCategory } from '../types';
+import { SystemSettingItem, SystemSettingsCategory, ProjectStorageConfig } from '../types';
 import { HousekeepingModal } from './HousekeepingModal';
 
 interface SettingsViewProps {
@@ -261,6 +263,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onSettingsSaved, onO
   const [testStatus, setTestStatus] = useState<Record<string, { loading: boolean; success?: boolean; message?: string }>>({});
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Project S3 Bucket Mappings (Option C Hierarchical Hybrid)
+  const [projectStorageConfigs, setProjectStorageConfigs] = useState<ProjectStorageConfig[]>([]);
+  const [loadingProjectConfigs, setLoadingProjectConfigs] = useState<boolean>(false);
+  const [showAddProjectMappingModal, setShowAddProjectMappingModal] = useState<boolean>(false);
+  const [newProjectName, setNewProjectName] = useState<string>('');
+  const [newS3Bucket, setNewS3Bucket] = useState<string>('');
+  const [newS3Region, setNewS3Region] = useState<string>('ap-south-1');
+  const [newS3Prefix, setNewS3Prefix] = useState<string>('backups');
+  const [newDescription, setNewDescription] = useState<string>('');
+  const [savingProjectConfig, setSavingProjectConfig] = useState<boolean>(false);
+  const [bucketTestStatus, setBucketTestStatus] = useState<Record<string, { loading: boolean; success?: boolean; message?: string }>>({});
+  const [knownProjects, setKnownProjects] = useState<string[]>([]);
+
+  const fetchProjectStorageConfigs = async () => {
+    setLoadingProjectConfigs(true);
+    try {
+      const res = await api.getProjectStorageConfigs();
+      setProjectStorageConfigs(res.data || []);
+    } catch (err: any) {
+      console.error('Failed to load project storage configs:', err);
+    } finally {
+      setLoadingProjectConfigs(false);
+    }
+  };
+
+  const fetchKnownProjects = async () => {
+    try {
+      const projs = await api.getProjects();
+      setKnownProjects(projs || []);
+    } catch (err) {
+      // ignore
+    }
+  };
+
   const fetchSettings = async () => {
     setLoading(true);
     try {
@@ -279,7 +315,78 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onSettingsSaved, onO
 
   useEffect(() => {
     fetchSettings();
+    fetchProjectStorageConfigs();
+    fetchKnownProjects();
   }, []);
+
+  const handleSaveProjectStorage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProjectName.trim() || !newS3Bucket.trim()) {
+      setToast({ type: 'error', text: 'Project Name and S3 Bucket Name are required.' });
+      return;
+    }
+    setSavingProjectConfig(true);
+    try {
+      const res = await api.saveProjectStorageConfig({
+        projectName: newProjectName.trim(),
+        s3Bucket: newS3Bucket.trim().toLowerCase(),
+        s3Region: newS3Region.trim() || 'ap-south-1',
+        s3Prefix: newS3Prefix.trim() || 'backups',
+        description: newDescription.trim() || undefined,
+      });
+      setToast({ type: 'success', text: res.message });
+      setShowAddProjectMappingModal(false);
+      setNewProjectName('');
+      setNewS3Bucket('');
+      setNewS3Region('ap-south-1');
+      setNewS3Prefix('backups');
+      setNewDescription('');
+      fetchProjectStorageConfigs();
+    } catch (err: any) {
+      setToast({ type: 'error', text: err.message || 'Failed to save project storage mapping.' });
+    } finally {
+      setSavingProjectConfig(false);
+    }
+  };
+
+  const handleDeleteProjectStorage = async (id: string, projName: string) => {
+    if (!confirm(`Are you sure you want to remove the S3 bucket mapping for project "${projName}"? Tokens for this project will revert to the default bucket.`)) {
+      return;
+    }
+    try {
+      const res = await api.deleteProjectStorageConfig(id);
+      setToast({ type: 'success', text: res.message });
+      fetchProjectStorageConfigs();
+    } catch (err: any) {
+      setToast({ type: 'error', text: err.message || 'Failed to delete mapping.' });
+    }
+  };
+
+  const handleTestSpecificBucket = async (bucket: string, region?: string) => {
+    const key = `${bucket}:${region || 'default'}`;
+    setBucketTestStatus((prev) => ({ ...prev, [key]: { loading: true } }));
+    try {
+      const res = await api.testS3Bucket(bucket, region);
+      setBucketTestStatus((prev) => ({
+        ...prev,
+        [key]: { loading: false, success: true, message: res.message },
+      }));
+      setToast({ type: 'success', text: res.message });
+    } catch (err: any) {
+      setBucketTestStatus((prev) => ({
+        ...prev,
+        [key]: { loading: false, success: false, message: err.message },
+      }));
+      setToast({ type: 'error', text: err.message || 'Testing bucket failed.' });
+    } finally {
+      setTimeout(() => {
+        setBucketTestStatus((prev) => ({
+          ...prev,
+          [key]: { ...prev[key], loading: false },
+        }));
+      }, 7000);
+    }
+  };
 
   const handleFieldChange = (key: string, value: string) => {
     setEditedValues((prev) => ({
@@ -719,6 +826,105 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onSettingsSaved, onO
                     );
                   })}
                 </div>
+
+                {/* Project S3 Bucket Mappings Sub-Panel (Option C Hierarchical Hybrid) */}
+                {card.id === 'aws_s3' && (
+                  <div className="border-t border-slate-800 bg-slate-950/40 p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <FolderGit2 className="h-4 w-4 text-amber-400" />
+                          <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                            Project S3 Bucket Mappings
+                          </h4>
+                          <span className="text-[9px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            Option C: Hierarchical Hybrid
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                          Assign custom S3 buckets and regions to specific projects. Any API Token created for a mapped project automatically inherits its dedicated bucket and region with zero duplication.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowAddProjectMappingModal(true)}
+                        className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-colors shrink-0"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Map Project to S3</span>
+                      </button>
+                    </div>
+
+                    {/* Table of project mappings */}
+                    {loadingProjectConfigs ? (
+                      <div className="py-6 flex items-center justify-center space-x-2 text-xs text-slate-500">
+                        <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                        <span>Loading project storage configurations...</span>
+                      </div>
+                    ) : projectStorageConfigs.length === 0 ? (
+                      <div className="p-4 rounded-xl bg-slate-900/40 border border-slate-800 text-center text-xs text-slate-400">
+                        No custom project mappings configured yet. All client tokens currently fall back to the system default bucket (<code className="text-amber-400 font-mono text-[11px]">{settingsMap.get('AWS_S3_BUCKET')?.value || 'backuppulse-bucket'}</code>).
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto rounded-xl border border-slate-800">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-950/80 text-slate-400 border-b border-slate-800 font-medium">
+                            <tr>
+                              <th className="py-2.5 px-3 font-semibold">Project Name</th>
+                              <th className="py-2.5 px-3 font-semibold">Target S3 Bucket</th>
+                              <th className="py-2.5 px-3 font-semibold">AWS Region</th>
+                              <th className="py-2.5 px-3 font-semibold">Folder Prefix</th>
+                              <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-800/60 font-mono text-[11px]">
+                            {projectStorageConfigs.map((cfg) => {
+                              const testKey = `${cfg.s3Bucket}:${cfg.s3Region || 'default'}`;
+                              const test = bucketTestStatus[testKey];
+                              return (
+                                <tr key={cfg.id} className="hover:bg-slate-900/50 transition-colors">
+                                  <td className="py-2.5 px-3 text-white font-sans font-semibold flex items-center space-x-2">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                                    <span>{cfg.projectName}</span>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-amber-300 font-mono">
+                                    {cfg.s3Bucket}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-300">
+                                    {cfg.s3Region || 'ap-south-1'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-400">
+                                    {cfg.s3Prefix || 'backups'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right space-x-2 font-sans">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleTestSpecificBucket(cfg.s3Bucket, cfg.s3Region || undefined)}
+                                      disabled={test?.loading}
+                                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                                      title="Test connectivity to this specific S3 bucket"
+                                    >
+                                      {test?.loading ? 'Testing...' : test?.success ? '✓ Verified' : 'Test Bucket'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteProjectStorage(cfg.id, cfg.projectName)}
+                                      className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                                      title="Delete project mapping"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
@@ -752,6 +958,133 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onSettingsSaved, onO
                 <span>Save & Apply</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Map Project to Custom S3 Bucket (Option C) */}
+      {showAddProjectMappingModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in">
+            <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+              <div className="flex items-center space-x-2.5">
+                <span className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
+                  <FolderGit2 className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Map Project to Amazon S3 Bucket</h3>
+                  <p className="text-xs text-slate-400">Option C: Hierarchical Hybrid Project Vault</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddProjectMappingModal(false)}
+                className="text-slate-500 hover:text-white p-1 rounded-lg"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProjectStorage} className="p-5 space-y-4 text-xs">
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Project Name *</label>
+                <input
+                  type="text"
+                  required
+                  list="known-projects-list"
+                  placeholder="e.g. ecommerce-production, fintech, analytics"
+                  value={newProjectName}
+                  onChange={(e) => setNewProjectName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                />
+                <datalist id="known-projects-list">
+                  {knownProjects.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+                <p className="text-[10px] text-slate-500 mt-1">
+                  Enter existing project name or define a new project. All API tokens created with this project will automatically upload to this bucket.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Target S3 Bucket Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. acme-ecommerce-backups"
+                  value={newS3Bucket}
+                  onChange={(e) => setNewS3Bucket(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">AWS Region</label>
+                  <input
+                    type="text"
+                    placeholder="ap-south-1"
+                    value={newS3Region}
+                    onChange={(e) => setNewS3Region(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Folder Prefix</label>
+                  <input
+                    type="text"
+                    placeholder="backups"
+                    value={newS3Prefix}
+                    onChange={(e) => setNewS3Prefix(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Description / Notes (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Dedicated S3 vault for primary production databases"
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-slate-800/80">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (newS3Bucket) handleTestSpecificBucket(newS3Bucket, newS3Region);
+                  }}
+                  disabled={!newS3Bucket.trim()}
+                  className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors disabled:opacity-40"
+                >
+                  Test Bucket Connectivity
+                </button>
+
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddProjectMappingModal(false)}
+                    className="px-3.5 py-2 rounded-xl text-slate-400 hover:text-white transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingProjectConfig}
+                    className="px-4 py-2 rounded-xl font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors shadow-md disabled:opacity-50 flex items-center space-x-1.5"
+                  >
+                    {savingProjectConfig ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                    <span>Save Project Mapping</span>
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
         </div>
       )}
