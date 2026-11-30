@@ -8,6 +8,7 @@ import {
   sendTestTelegramNotification,
 } from '../services/webhook.service';
 import { recordAuditLog, getRequestMetadata } from '../services/audit.service';
+import { s3Service } from '../services/s3.service';
 
 export async function settingsRoutes(fastify: FastifyInstance) {
   // 1. Get all System Settings (Admin only)
@@ -108,7 +109,7 @@ export async function settingsRoutes(fastify: FastifyInstance) {
           properties: {
             channel: {
               type: 'string',
-              enum: ['google_chat', 'slack', 'discord', 'telegram', 'email'],
+              enum: ['google_chat', 'slack', 'discord', 'telegram', 'email', 'aws_s3', 's3'],
             },
           },
         },
@@ -117,12 +118,12 @@ export async function settingsRoutes(fastify: FastifyInstance) {
     async (request: any, reply: any) => {
       const user = request.user;
       if (user?.role !== 'admin') {
-        return reply.status(403).send({ error: 'Only administrators can test notification channels.' });
+        return reply.status(403).send({ error: 'Only administrators can test notification channels or storage services.' });
       }
 
       const { channel } = request.body as { channel: string };
 
-      let result: { success: boolean; message: string };
+      let result: { success: boolean; message: string; details?: any };
 
       switch (channel) {
         case 'google_chat':
@@ -140,8 +141,12 @@ export async function settingsRoutes(fastify: FastifyInstance) {
         case 'email':
           result = await sendTestEmailNotification();
           break;
+        case 'aws_s3':
+        case 's3':
+          result = await s3Service.testS3Connection();
+          break;
         default:
-          return reply.status(400).send({ error: `Unknown channel: ${channel}` });
+          return reply.status(400).send({ error: `Unknown channel or storage service: ${channel}` });
       }
 
       if (!result.success) {

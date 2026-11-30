@@ -27,6 +27,7 @@ import { scriptRoutes } from './routes/script.route';
 import { settingsRoutes } from './routes/settings.route';
 import { auditRoutes } from './routes/audit.route';
 import { rsyncRoutes } from './routes/rsync.route';
+import { storageRoutes } from './routes/storage.route';
 import { rsyncSchedulerService } from './services/rsync-scheduler.service';
 
 async function bootstrap() {
@@ -164,6 +165,7 @@ async function bootstrap() {
   await fastify.register(settingsRoutes);
   await fastify.register(auditRoutes);
   await fastify.register(rsyncRoutes);
+  await fastify.register(storageRoutes);
 
   // Serve static frontend build if present (for single container deployment)
   const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');

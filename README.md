@@ -34,6 +34,7 @@ A high-performance Node.js & React telemetry platform designed to monitor automa
        │
        ▼
 [BackupPulse Dashboard] (React + Vite + Tailwind CSS)
+       ├──► ☁️ AWS S3 Presigned Upload Engine (Scoped Token Validation, PutObject Presigned URLs, Direct Zip Upload)
        ├──► 🪞 Disk Sync & Rsync Mirror Engine (1:1 Mirror, Hardlink Snapshots, Pre/Post Hooks, Server Telemetry, Expert Command Editor, Cross-Server Bridge)
        ├──► 🧭 Enterprise Dark Sidebar (Core Workspaces, DevOps Operations, Profile, Timezone)
        ├──► 🏠 1-Click Home Navigation (Logo & Home button reset all filters & refresh telemetry)
@@ -276,7 +277,7 @@ Traditionally, modifying notification webhooks, SMTP credentials, alert cron int
 | Setting Scope | Storage | Examples |
 | :--- | :--- | :--- |
 | **Minimal Bootstrap Only** | `.env` | `DATABASE_URL`, `PORT`, `HOST`, `JWT_SECRET`, `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` |
-| **Dynamic Operational Settings** | Database (`system_settings`) | `APP_BASE_URL`, `INGESTION_API_KEY`, `ENABLE_SWAGGER`, `REPORT_CRON`, `INSTANT_ALERT_ON_FAILURE`, `ENABLE_GOOGLE_CHAT`, `GOOGLE_CHAT_WEBHOOK_URL`, `ENABLE_SLACK`, `SLACK_WEBHOOK_URL`, `ENABLE_DISCORD`, `DISCORD_WEBHOOK_URL`, `ENABLE_TELEGRAM`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ENABLE_EMAIL`, `EMAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SENDGRID_API_KEY`, `AWS_SES_*`, `DB_RETENTION_DAYS`, `ENABLE_HOUSEKEEPING`, `HOUSEKEEPING_CRON` |
+| **Dynamic Operational Settings** | Database (`system_settings`) | `APP_BASE_URL`, `INGESTION_API_KEY`, `ENABLE_SWAGGER`, `REPORT_CRON`, `INSTANT_ALERT_ON_FAILURE`, `AWS_S3_ENABLED`, `AWS_S3_REGION`, `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_WITHOUT_KEY`, `ENABLE_GOOGLE_CHAT`, `GOOGLE_CHAT_WEBHOOK_URL`, `ENABLE_SLACK`, `SLACK_WEBHOOK_URL`, `ENABLE_DISCORD`, `DISCORD_WEBHOOK_URL`, `ENABLE_TELEGRAM`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ENABLE_EMAIL`, `EMAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SENDGRID_API_KEY`, `AWS_SES_*`, `DB_RETENTION_DAYS`, `ENABLE_HOUSEKEEPING`, `HOUSEKEEPING_CRON` |
 
 *Note: On first database boot, BackupPulse automatically seeds the `system_settings` table using `.env` fallback values, providing seamless backward compatibility.*
 
@@ -284,7 +285,7 @@ Traditionally, modifying notification webhooks, SMTP credentials, alert cron int
 
 - `GET /api/v1/settings`: Retrieves all system settings grouped by category with masked secrets (Admin role required).
 - `PATCH /api/v1/settings`: Updates settings in the database and immediately updates in-memory services without restart (Admin role required).
-- `POST /api/v1/settings/test-channel`: Dispatches a live test message to `google_chat`, `slack`, `discord`, `telegram`, or `email` (Admin role required).
+- `POST /api/v1/settings/test-channel`: Dispatches a live test message to `google_chat`, `slack`, `discord`, `telegram`, `email`, or performs a live S3 bucket ping test with `aws_s3` (Admin role required).
 
 ---
 
@@ -325,6 +326,7 @@ All operational settings, Swagger documentation toggles, notification webhooks, 
 - **Clean Single-Card Architecture**: Each integration and service is cleanly isolated in its own dedicated card, eliminating confusion between different email providers or notification channels:
   - 🌐 **Dynamic Swagger OpenAPI Docs**: Toggle interactive `/api/docs` on/off dynamically for production security hardening without rebuilding or restarting containers.
   - ⚡ **Alerts & Cron Settings**: Toggle instant failure alerts and customize the morning digest cron (e.g., `0 9 * * *`).
+  - ☁️ **Amazon AWS S3 Cloud Storage**: S3 bucket enablement, AWS region (e.g. `ap-south-1`), target bucket name (`iconflux-bucket`), IAM access keys or IAM roles toggle (`AWS_WITHOUT_KEY=true`), with a dedicated 1-click **Test S3 Storage** bucket diagnostic button.
   - 💬 **Google Chat**: Incoming Cards v2 webhook URL with a dedicated 1-click test button.
   - ✉️ **Email Dispatch (General)**: Toggle email delivery, select active provider (`smtp`, `sendgrid`, or `ses`), set sender identity, and define comma-separated recipients with a 1-click test dispatch button.
   - 📨 **SMTP Relay**: Dedicated host, port (`587` / `465` / `25`), TLS toggle, username, and masked password card.
@@ -336,7 +338,7 @@ All operational settings, Swagger documentation toggles, notification webhooks, 
   - 🧹 **Database Retention & Housekeeping**: Retention window (days), automated cleanup toggle, and housekeeping cron schedule.
   - 🔑 **API Ingestion & Hub Configuration**: Public hub base URL and central master API key.
 - **Multi-Line Wrapping Category Pills & Real-Time Search**:
-  - Quickly filter settings by service category (`All Settings`, `General & Security`, `Alerts & Cron`, `Google Chat`, `Email & SMTP`, `SendGrid`, `AWS SES`, `Slack`, `Discord`, `Telegram`, `Housekeeping`) without horizontal scrollbars.
+  - Quickly filter settings by service category (`All Settings`, `General & Security`, `AWS S3 Cloud Storage`, `Alerts & Cron`, `Google Chat`, `Email & SMTP`, `SendGrid`, `AWS SES`, `Slack`, `Discord`, `Telegram`, `Housekeeping`) without horizontal scrollbars.
   - Spacious search bar aligned alongside category pills for instant, real-time setting discovery.
 
 Administrators can also view and update these settings programmatically via `GET /api/v1/settings` and `PATCH /api/v1/settings` (or dispatch test alerts via `POST /api/v1/settings/test-channel`).
@@ -705,6 +707,9 @@ Exposed directly within the **Deploy New Server Wizard** under the **🩺 Pre-Fl
 | `GET` | `/api/docs` | Interactive Swagger UI sandbox (toggleable dynamically in System Settings) | None |
 | `GET` | `/api/v1/scripts/preflight` | Dynamic 1-line POSIX pre-flight diagnostic script for client machines | None |
 | `POST` | `/api/v1/backups/report` | Telemetry ingestion from shell script (rate limit: 120/min, scoped/master key) | `x-api-key` |
+| `POST` | `/api/v1/storage/s3/presigned-url` | Generate S3 PutObject presigned URL after client token validation | `x-api-key` / Scoped Token / Bearer JWT |
+| `GET` | `/api/v1/storage/s3/presigned-url` | Query-param variant of presigned URL generation | `x-api-key` / Scoped Token / Bearer JWT |
+| `POST` | `/api/v1/backups/presigned-url` | Direct backup alias for presigned URL generation | `x-api-key` / Scoped Token / Bearer JWT |
 | `POST` | `/api/v1/auth/login` | Admin/Operator/Viewer authentication (rate limit: 10/min) | None |
 | `GET` | `/api/v1/auth/me` | Current session user profile & permissions | Bearer JWT |
 | `GET` | `/api/v1/dashboard/stats` | 24h & all-time summary KPIs | Bearer JWT |
@@ -737,6 +742,199 @@ Exposed directly within the **Deploy New Server Wizard** under the **🩺 Pre-Fl
 | `POST` | `/api/v1/users` | Provision a new team user (Username, Password, Role, Email) | Bearer JWT (Admin) |
 | `PUT` | `/api/v1/users/:id` | Update user details, role, active status, or reset password | Bearer JWT (Admin) |
 | `DELETE` | `/api/v1/users/:id` | Delete user account (Admin account protected) | Bearer JWT (Admin) |
+
+---
+
+## ☁️ AWS S3 Presigned Upload URL Engine & Client Workflow
+
+BackupPulse provides a secure, token-authenticated **Amazon AWS S3 Presigned URL Engine**. Instead of distributing long-lived AWS IAM access keys to hundreds of client servers or CI/CD pipelines, client servers authenticate directly with **BackupPulse API Tokens** (created in the BackupPulse dashboard).
+
+BackupPulse validates the client token, creates a short-lived (default 15 minutes) AWS S3 PutObject presigned URL, and returns it to the client. The client machine can then upload its compressed `.zip` or `.tar.gz` archive directly to AWS S3 over HTTPS without ever having direct access to your AWS credentials.
+
+```
+┌─────────────────────────────────┐
+│     Client / Backup Agent       │
+│ (Only holds BackupPulse Token)  │
+└────────────────┬────────────────┘
+                 │ 1. POST /api/v1/storage/s3/presigned-url
+                 │    Headers: x-api-key: <token>
+                 │    Body: { "filename": "database_20261130.zip" }
+                 ▼
+┌─────────────────────────────────┐
+│       BackupPulse Hub           │
+│  - Validates API Key / Token    │
+│  - Checks expiration & scopes   │
+│  - Generates S3 Presigned PUT   │
+└────────────────┬────────────────┘
+                 │ 2. Returns JSON: { presignedUrl, key, curlExample }
+                 ▼
+┌─────────────────────────────────┐
+│     Client / Backup Agent       │
+└────────────────┬────────────────┘
+                 │ 3. HTTP PUT / Directly upload file
+                 │    curl -X PUT -T database_20261130.zip "$PRESIGNED_URL"
+                 ▼
+┌─────────────────────────────────┐
+│       Amazon AWS S3             │
+│   (iconflux-bucket / S3 Vault)  │
+└─────────────────────────────────┘
+```
+
+---
+
+### ⚙️ AWS Configuration Variables
+
+These settings can be configured in `.env` or managed dynamically with **Zero-Restart hot-reload** in the **System Settings** dashboard (`⚙️ System Settings -> AWS S3 Cloud Storage`):
+
+```ini
+# ==========================================
+# Amazon AWS S3 Cloud Storage Configuration
+# ==========================================
+AWS_S3_ENABLED=true
+AWS_S3_REGION=ap-south-1
+AWS_S3_BUCKET=iconflux-bucket
+AWS_ACCESS_KEY_ID=AKIAxxxxxxxxxxxxxxxx
+AWS_SECRET_ACCESS_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# Key Mode Switcher:
+# false = pass explicit keys (DEV/QA/UAT); true = use IAM roles only (prod)
+AWS_WITHOUT_KEY=false
+```
+
+#### Dual Authentication Modes:
+1. **Explicit Credentials (`AWS_WITHOUT_KEY=false`)**:
+   - Used for Local Development, QA, UAT, or cross-account access where an explicit IAM user with `s3:PutObject` and `s3:ListBucket` permissions is used.
+2. **IAM Role Delegation (`AWS_WITHOUT_KEY=true`)**:
+   - Production-hardened mode for workloads running on **AWS EC2** (Instance Profile), **Amazon ECS** (Task Role), or **Amazon EKS** (IRSA / Pod Identity).
+   - When set to `true`, explicit keys are ignored and the AWS SDK v3 automatically assumes the host environment's attached IAM role.
+
+---
+
+### 📡 Presigned URL API Specification
+
+#### Endpoints
+- Primary: `POST /api/v1/storage/s3/presigned-url`
+- Convenience Alias: `POST /api/v1/backups/presigned-url`
+- GET Alias: `GET /api/v1/storage/s3/presigned-url?filename=...`
+
+#### Authentication Methods
+Clients can supply their token using any of the following standard mechanisms:
+- **HTTP Header**: `x-api-key: bkp_xxxxxxxxxxxx` (or Master Ingestion Key)
+- **Authorization Header**: `Authorization: Bearer bkp_xxxxxxxxxxxx`
+- **Request Body**: `{ "token": "bkp_xxxxxxxxxxxx", ... }`
+- **Query Parameter**: `?token=bkp_xxxxxxxxxxxx`
+
+#### Request Payload (`POST`)
+```json
+{
+  "filename": "production_app_20261130.zip",
+  "contentType": "application/zip",
+  "expiresIn": 900,
+  "prefix": "backups",
+  "projectName": "ecommerce-production",
+  "serverName": "prod-app-server-01"
+}
+```
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `filename` | `string` | **Yes** | Target archive filename (e.g. `db_backup.zip`). Sanitized automatically. |
+| `contentType` | `string` | No | MIME content type (default: `application/zip` or auto-detected by extension). |
+| `expiresIn` | `integer` | No | Expiration lifetime in seconds (min: 60s, max: 86400s / 24h, default: 900s / 15m). |
+| `prefix` | `string` | No | Folder prefix in bucket (default: `backups`). Files are partitioned by `prefix/YYYY/MM/`. |
+| `projectName` | `string` | No | Project name tagged to S3 object metadata. |
+| `serverName` | `string` | No | Server hostname tagged to S3 object metadata. |
+
+#### Successful Response (`200 OK`)
+```json
+{
+  "success": true,
+  "presignedUrl": "https://iconflux-bucket.s3.ap-south-1.amazonaws.com/backups/2026/11/production_app_20261130_1733000000000.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=...",
+  "key": "backups/2026/11/production_app_20261130_1733000000000.zip",
+  "bucket": "iconflux-bucket",
+  "region": "ap-south-1",
+  "expiresIn": 900,
+  "uploadMethod": "PUT",
+  "headers": {
+    "Content-Type": "application/zip"
+  },
+  "curlExample": "curl -X PUT -T \"production_app_20261130.zip\" -H \"Content-Type: application/zip\" \"https://iconflux-bucket.s3.ap-south-1.amazonaws.com/...\"",
+  "message": "Presigned upload URL generated successfully. Use HTTP PUT with provided headers to upload your archive."
+}
+```
+
+---
+
+### 💻 Production Client Shell Script Example
+
+Below is a complete Bash script demonstrating how a client machine creates a zip archive, obtains a presigned URL from BackupPulse using its scoped token, uploads the archive directly to AWS S3, and reports execution telemetry:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Configuration
+HUB_URL="https://backuppulse.yourdomain.com"
+API_TOKEN="bkp_xxxxxxxxxxxxxxxxxxxxxxxx"
+PROJECT="production-db"
+SERVER="$(hostname -f)"
+BACKUP_DIR="/var/backups"
+ARCHIVE_NAME="backup_${PROJECT}_$(date +%Y%m%d_%H%M%S).zip"
+ARCHIVE_PATH="${BACKUP_DIR}/${ARCHIVE_NAME}"
+
+START_TIME=$(date +%s%3N)
+
+echo "[1/4] Creating zip backup archive..."
+zip -q -r "${ARCHIVE_PATH}" /var/www/data
+
+FILE_SIZE=$(stat -c%s "${ARCHIVE_PATH}" 2>/dev/null || stat -f%z "${ARCHIVE_PATH}")
+CHECKSUM=$(sha256sum "${ARCHIVE_PATH}" | awk '{print $1}')
+
+echo "[2/4] Requesting S3 Presigned URL from BackupPulse..."
+RESPONSE=$(curl -fsSL -X POST "${HUB_URL}/api/v1/storage/s3/presigned-url" \
+  -H "x-api-key: ${API_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "filename": "'"${ARCHIVE_NAME}"'",
+    "contentType": "application/zip",
+    "expiresIn": 1800,
+    "projectName": "'"${PROJECT}"'",
+    "serverName": "'"${SERVER}"'"
+  }')
+
+PRESIGNED_URL=$(echo "${RESPONSE}" | jq -r '.presignedUrl')
+S3_KEY=$(echo "${RESPONSE}" | jq -r '.key')
+S3_BUCKET=$(echo "${RESPONSE}" | jq -r '.bucket')
+
+echo "[3/4] Uploading archive directly to Amazon S3 via HTTP PUT..."
+curl -f -X PUT -T "${ARCHIVE_PATH}" \
+  -H "Content-Type: application/zip" \
+  "${PRESIGNED_URL}"
+
+END_TIME=$(date +%s%3N)
+DURATION=$(( (END_TIME - START_TIME) / 1000 ))
+
+echo "[4/4] Sending telemetry report to BackupPulse..."
+curl -fsSL -X POST "${HUB_URL}/api/v1/backups/report" \
+  -H "x-api-key: ${API_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "server_name": "'"${SERVER}"'",
+    "project_name": "'"${PROJECT}"'",
+    "status": "SUCCESS",
+    "backup_size": '"${FILE_SIZE}"',
+    "checksum": "'"${CHECKSUM}"'",
+    "start_time": '"${START_TIME}"',
+    "end_time": '"${END_TIME}"',
+    "duration_seconds": '"${DURATION}"',
+    "s3_bucket": "'"${S3_BUCKET}"'",
+    "s3_key": "'"${S3_KEY}"'",
+    "retention_days": 30
+  }'
+
+echo "✅ Backup and telemetry report completed successfully!"
+rm -f "${ARCHIVE_PATH}"
+```
 
 ---
 

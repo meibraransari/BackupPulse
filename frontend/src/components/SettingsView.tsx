@@ -50,7 +50,7 @@ interface SettingCardDefinition {
     label: string;
     href: string;
   };
-  testChannel?: 'google_chat' | 'slack' | 'discord' | 'telegram' | 'email';
+  testChannel?: 'google_chat' | 'slack' | 'discord' | 'telegram' | 'email' | 'aws_s3' | 's3';
   testButtonLabel?: string;
   settingKeys: string[];
 }
@@ -214,7 +214,28 @@ const SETTING_CARDS: SettingCardDefinition[] = [
     settingKeys: ['AWS_SES_REGION', 'AWS_SES_ACCESS_KEY_ID', 'AWS_SES_SECRET_ACCESS_KEY'],
   },
 
-  // 11. Database Retention & Housekeeping (Single Cohesive Card)
+  // 11. Amazon AWS S3 Cloud Storage (Presigned URL Uploads)
+  {
+    id: 'aws_s3',
+    category: 'storage',
+    title: 'Amazon AWS S3 Cloud Storage',
+    subtitle: 'Direct cloud backup upload via AWS S3 Presigned URLs with IAM Role or Access Keys.',
+    icon: Cloud,
+    iconColor: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+    badge: 'AWS S3 Storage',
+    testChannel: 'aws_s3',
+    testButtonLabel: 'Test S3 Storage',
+    settingKeys: [
+      'AWS_S3_ENABLED',
+      'AWS_S3_REGION',
+      'AWS_S3_BUCKET',
+      'AWS_WITHOUT_KEY',
+      'AWS_ACCESS_KEY_ID',
+      'AWS_SECRET_ACCESS_KEY',
+    ],
+  },
+
+  // 12. Database Retention & Housekeeping (Single Cohesive Card)
   {
     id: 'retention',
     category: 'retention',
@@ -294,7 +315,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onSettingsSaved, onO
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleTestChannel = async (channel: 'google_chat' | 'slack' | 'discord' | 'telegram' | 'email') => {
+  const handleTestChannel = async (channel: 'google_chat' | 'slack' | 'discord' | 'telegram' | 'email' | 'aws_s3' | 's3') => {
     setTestStatus((prev) => ({
       ...prev,
       [channel]: { loading: true },

@@ -103,6 +103,15 @@ export const config = {
   AWS_SES_SECRET_ACCESS_KEY: process.env.AWS_SES_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY || '',
   AWS_SES_FROM: process.env.AWS_SES_FROM || process.env.EMAIL_FROM || process.env.SMTP_FROM || 'BackupPulse <alerts@backup-pulse.internal>',
 
+  // 4. Amazon AWS S3 Storage Settings
+  AWS_S3_ENABLED: process.env.AWS_S3_ENABLED !== 'false',
+  AWS_S3_REGION: process.env.AWS_S3_REGION || process.env.AWS_DEFAULT_REGION || 'ap-south-1',
+  AWS_S3_BUCKET: process.env.AWS_S3_BUCKET || 'iconflux-bucket',
+  AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID || '',
+  AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY || '',
+  // false = pass explicit keys (DEV/QA/UAT); true = use IAM roles only (prod)
+  AWS_WITHOUT_KEY: process.env.AWS_WITHOUT_KEY === 'true',
+
   // Console Logging Configuration (applies across development & production)
   ENABLE_CONSOLE_LOG: process.env.ENABLE_CONSOLE_LOG !== 'false',
   LOG_LEVEL: process.env.LOG_LEVEL || 'info',

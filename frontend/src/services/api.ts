@@ -466,13 +466,36 @@ export const api = {
     });
   },
 
-  async testChannel(channel: 'google_chat' | 'slack' | 'discord' | 'telegram' | 'email'): Promise<{
+  async testChannel(channel: 'google_chat' | 'slack' | 'discord' | 'telegram' | 'email' | 'aws_s3' | 's3'): Promise<{
     success: boolean;
     message: string;
   }> {
     return request('/api/v1/settings/test-channel', {
       method: 'POST',
       body: JSON.stringify({ channel }),
+    });
+  },
+
+  // S3 Presigned URL Generation
+  async getS3PresignedUrl(params: {
+    filename: string;
+    contentType?: string;
+    expiresIn?: number;
+    prefix?: string;
+    token?: string;
+  }): Promise<{
+    success: boolean;
+    presignedUrl: string;
+    key: string;
+    bucket: string;
+    region: string;
+    expiresIn: number;
+    uploadMethod: string;
+    curlExample: string;
+  }> {
+    return request('/api/v1/storage/s3/presigned-url', {
+      method: 'POST',
+      body: JSON.stringify(params),
     });
   },
 

@@ -5,7 +5,7 @@ import { rescheduleCronJobs } from './cron.service';
 
 export interface SettingDefinition {
   key: string;
-  category: 'general' | 'alerts' | 'anomaly' | 'google_chat' | 'slack' | 'discord' | 'telegram' | 'email' | 'retention';
+  category: 'general' | 'alerts' | 'anomaly' | 'google_chat' | 'slack' | 'discord' | 'telegram' | 'email' | 'retention' | 'storage';
   label: string;
   description: string;
   isEncrypted: boolean;
@@ -367,6 +367,62 @@ export const SETTING_DEFINITIONS: SettingDefinition[] = [
     type: 'string',
     getDefaultValue: () => config.HOUSEKEEPING_CRON || '0 3 * * *',
   },
+
+  // 9. AWS S3 Cloud Storage & Presigned URLs
+  {
+    key: 'AWS_S3_ENABLED',
+    category: 'storage',
+    label: 'Enable AWS S3 Cloud Storage',
+    description: 'Enable direct cloud archive upload and presigned URL generation for client backup scripts',
+    isEncrypted: false,
+    type: 'boolean',
+    getDefaultValue: () => String(config.AWS_S3_ENABLED ?? true),
+  },
+  {
+    key: 'AWS_S3_REGION',
+    category: 'storage',
+    label: 'AWS S3 Region',
+    description: 'Target AWS region hosting your S3 bucket (e.g. ap-south-1, us-east-1)',
+    isEncrypted: false,
+    type: 'string',
+    getDefaultValue: () => config.AWS_S3_REGION || 'ap-south-1',
+  },
+  {
+    key: 'AWS_S3_BUCKET',
+    category: 'storage',
+    label: 'AWS S3 Bucket Name',
+    description: 'Target Amazon S3 bucket name for backup archives (e.g. iconflux-bucket)',
+    isEncrypted: false,
+    type: 'string',
+    getDefaultValue: () => config.AWS_S3_BUCKET || 'iconflux-bucket',
+  },
+  {
+    key: 'AWS_WITHOUT_KEY',
+    category: 'storage',
+    label: 'AWS Without Key (IAM Roles Mode)',
+    description: 'false = pass explicit Access Key/Secret (DEV/QA/UAT); true = use IAM instance/pod roles only (PROD)',
+    isEncrypted: false,
+    type: 'boolean',
+    getDefaultValue: () => String(config.AWS_WITHOUT_KEY ?? false),
+  },
+  {
+    key: 'AWS_ACCESS_KEY_ID',
+    category: 'storage',
+    label: 'AWS Access Key ID',
+    description: 'IAM user access key with S3 PutObject permissions (ignored when AWS_WITHOUT_KEY=true)',
+    isEncrypted: false,
+    type: 'string',
+    getDefaultValue: () => config.AWS_ACCESS_KEY_ID || '',
+  },
+  {
+    key: 'AWS_SECRET_ACCESS_KEY',
+    category: 'storage',
+    label: 'AWS Secret Access Key',
+    description: 'IAM user secret access key (ignored when AWS_WITHOUT_KEY=true)',
+    isEncrypted: true,
+    type: 'password',
+    getDefaultValue: () => config.AWS_SECRET_ACCESS_KEY || '',
+  },
 ];
 
 const MASKED_SECRET_PLACEHOLDER = '••••••••';
@@ -503,6 +559,26 @@ export function syncConfigFromSettings(settingsMap: Map<string, string>): void {
   if (settingsMap.has('HOUSEKEEPING_CRON')) {
     config.HOUSEKEEPING_CRON = settingsMap.get('HOUSEKEEPING_CRON') || '0 3 * * *';
   }
+
+  // S3 Cloud Storage settings sync
+  if (settingsMap.has('AWS_S3_ENABLED')) {
+    config.AWS_S3_ENABLED = settingsMap.get('AWS_S3_ENABLED') === 'true';
+  }
+  if (settingsMap.has('AWS_S3_REGION')) {
+    config.AWS_S3_REGION = settingsMap.get('AWS_S3_REGION') || 'ap-south-1';
+  }
+  if (settingsMap.has('AWS_S3_BUCKET')) {
+    config.AWS_S3_BUCKET = settingsMap.get('AWS_S3_BUCKET') || 'iconflux-bucket';
+  }
+  if (settingsMap.has('AWS_WITHOUT_KEY')) {
+    config.AWS_WITHOUT_KEY = settingsMap.get('AWS_WITHOUT_KEY') === 'true';
+  }
+  if (settingsMap.has('AWS_ACCESS_KEY_ID')) {
+    config.AWS_ACCESS_KEY_ID = settingsMap.get('AWS_ACCESS_KEY_ID') || '';
+  }
+  if (settingsMap.has('AWS_SECRET_ACCESS_KEY')) {
+    config.AWS_SECRET_ACCESS_KEY = settingsMap.get('AWS_SECRET_ACCESS_KEY') || '';
+  }
 }
 
 /**
@@ -614,6 +690,7 @@ export async function getAllSettings(): Promise<{
     { id: 'discord', name: 'Discord' },
     { id: 'telegram', name: 'Telegram' },
     { id: 'email', name: 'Email Delivery (SMTP / SendGrid / SES)' },
+    { id: 'storage', name: 'AWS S3 Cloud Storage' },
     { id: 'retention', name: 'Retention & Housekeeping' },
   ];
 
