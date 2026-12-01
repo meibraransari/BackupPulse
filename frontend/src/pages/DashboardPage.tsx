@@ -19,6 +19,7 @@ import { DrillPulseView } from '../components/DrillPulseView';
 import { SettingsView } from '../components/SettingsView';
 import { AuditLogsView } from '../components/AuditLogsView';
 import { RsyncView } from '../components/rsync/RsyncView';
+import { BucketManagementView } from '../components/buckets/BucketManagementView';
 import { CommandPaletteModal } from '../components/CommandPaletteModal';
 import { NocWallboardModal } from '../components/NocWallboardModal';
 import { NotificationCenterDrawer } from '../components/NotificationCenterDrawer';
@@ -41,6 +42,7 @@ import {
   Search,
   LayoutDashboard,
   HardDrive,
+  Cloud,
 } from 'lucide-react';
 
 interface DashboardPageProps {
@@ -325,6 +327,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onLogout }) 
               <h1 className="text-2xl font-bold tracking-tight text-white">
                 {activeTab === 'dashboard' && 'DevOps Fleet & Backup Dashboard'}
                 {activeTab === 'telemetry' && 'Backup Telemetry Records'}
+                {activeTab === 'buckets' && 'Amazon S3 Bucket Management'}
                 {activeTab === 'rsync' && 'Disk Sync & Rsync Mirror Engine'}
                 {activeTab === 'drills' && 'Disaster Recovery DrillPulse'}
                 {activeTab === 'fleet' && 'Server Fleet Inventory'}
@@ -343,6 +346,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onLogout }) 
                 'Real-time health overview, 24-hour backup distribution heat, SLA trends, and fleet storage analytics.'}
               {activeTab === 'telemetry' &&
                 'Live status, cron logs, size anomaly guards, and automated cloud sync reports across 100+ servers.'}
+              {activeTab === 'buckets' &&
+                'Configure multi-region AWS S3 buckets, IAM Roles Mode vs explicit keys, enable/disable vaults, and manage project mappings.'}
               {activeTab === 'rsync' &&
                 'Local disk-to-disk 1:1 mirroring, time-machine hard-link snapshots, remote SSH nodes, and execution audit.'}
               {activeTab === 'drills' &&
@@ -388,6 +393,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onLogout }) 
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-950/60 font-mono">
                   {pagination.total}
                 </span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('buckets')}
+                className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                  activeTab === 'buckets'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-950/40'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+                title="Go to Amazon S3 Bucket Management"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                <span>S3 Buckets</span>
               </button>
 
               <button
@@ -589,6 +607,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onLogout }) 
               currentUser={currentUser}
             />
           </div>
+        ) : activeTab === 'buckets' ? (
+          /* Amazon S3 Bucket Management View */
+          <BucketManagementView currentUser={currentUser} />
         ) : activeTab === 'rsync' ? (
           /* Disk Sync & Rsync Mirror Engine View */
           <RsyncView currentUser={currentUser} />

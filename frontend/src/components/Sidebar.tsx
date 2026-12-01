@@ -26,6 +26,7 @@ import {
   Tv,
   LayoutDashboard,
   HardDrive,
+  Cloud,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { User, NavigationTab } from '../types';
@@ -87,6 +88,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Backup Telemetry',
       icon: Database,
       badge: 'Live',
+    },
+    {
+      id: 'buckets' as const,
+      label: 'S3 Bucket Vaults',
+      icon: Cloud,
+      badge: 'AWS S3',
     },
     {
       id: 'rsync' as const,

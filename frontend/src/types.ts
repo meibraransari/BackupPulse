@@ -143,6 +143,102 @@ export interface ProjectStorageConfig {
   updatedAt: string;
 }
 
+export interface S3BucketMappedProject {
+  id: string;
+  projectName: string;
+  s3Region?: string | null;
+  s3Prefix?: string | null;
+  description?: string | null;
+}
+
+export interface S3BucketMappedToken {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  projectName?: string | null;
+  serverId?: string | null;
+  isActive: boolean;
+  mappingType: 'DIRECT_OVERRIDE' | 'PROJECT_INHERITED';
+}
+
+export interface S3BucketItem {
+  id: string;
+  bucketName: string;
+  displayName?: string | null;
+  region: string;
+  defaultPrefix: string;
+  useIamRole: boolean;
+  awsAccessKeyId?: string | null;
+  awsAccessKeyIdMasked?: string | null;
+  hasAccessKeyId: boolean;
+  awsSecretAccessKeyMasked?: string | null;
+  hasSecretKey: boolean;
+  endpointUrl?: string | null;
+  isEnabled: boolean;
+  isDefault: boolean;
+  storageClass: string;
+  retentionDays?: number | null;
+  description?: string | null;
+  lastTestedAt?: string | null;
+  lastTestStatus: 'VERIFIED' | 'FAILED' | 'UNTESTED';
+  lastTestMessage?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  isMapped: boolean;
+  mappedProjects: S3BucketMappedProject[];
+  directTokens: S3BucketMappedToken[];
+  inheritedTokens: S3BucketMappedToken[];
+  mappingCount: number;
+  backupCount: number;
+  totalSizeBytes: number;
+  lastBackupAt?: string | null;
+}
+
+export interface S3BucketDetail extends S3BucketItem {
+  recentBackups: {
+    id: string;
+    serverId: string;
+    hostname: string;
+    projectName: string;
+    status: string;
+    backupType: string;
+    backupSizeHuman?: string | null;
+    backupSizeBytes: number;
+    s3Key?: string | null;
+    zipFilename: string;
+    createdAt: string;
+  }[];
+}
+
+export interface S3BucketStats {
+  totalBuckets: number;
+  enabledBuckets: number;
+  disabledBuckets: number;
+  mappedBuckets: number;
+  unmappedBuckets: number;
+  iamRoleBuckets: number;
+  accessKeyBuckets: number;
+  verifiedBuckets: number;
+  failedBuckets: number;
+  totalBackupsStored: number;
+  totalBytesStored: number;
+  regions: string[];
+}
+
+export interface S3BucketFilters {
+  search?: string;
+  region?: string;
+  authMode?: 'ALL' | 'IAM_ROLE' | 'ACCESS_KEYS';
+  mappedStatus?: 'ALL' | 'MAPPED' | 'UNMAPPED';
+  enabledStatus?: 'ALL' | 'ENABLED' | 'DISABLED';
+  testStatus?: 'ALL' | 'VERIFIED' | 'FAILED' | 'UNTESTED';
+  storageClass?: string;
+  projectName?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}
+
 export interface ServerFleetItem {
   serverId: string;
   hostname: string;
@@ -300,7 +396,7 @@ export interface AuditLogsResponse {
   };
 }
 
-export type NavigationTab = 'dashboard' | 'telemetry' | 'rsync' | 'drills' | 'fleet' | 'users' | 'settings' | 'audit';
+export type NavigationTab = 'dashboard' | 'telemetry' | 'buckets' | 'rsync' | 'drills' | 'fleet' | 'users' | 'settings' | 'audit';
 
 export interface HourlyDistributionItem {
   hour: number;

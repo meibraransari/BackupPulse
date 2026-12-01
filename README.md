@@ -714,6 +714,15 @@ Exposed directly within the **Deploy New Server Wizard** under the **🩺 Pre-Fl
 | `POST` | `/api/v1/storage/projects` | Create or update project S3 bucket & region mapping | Bearer JWT (Admin) |
 | `DELETE` | `/api/v1/storage/projects/:id` | Remove project S3 bucket mapping | Bearer JWT (Admin) |
 | `POST` | `/api/v1/storage/test-bucket` | Test connectivity to specific S3 bucket and region | Bearer JWT (Admin) |
+| `GET` | `/api/v1/storage/buckets` | List all managed S3 buckets with advanced filters, IAM mode, mapping & telemetry stats | Bearer JWT |
+| `GET` | `/api/v1/storage/buckets/:id` | Get full single-bucket details, mapped projects, tokens, and recent uploads | Bearer JWT |
+| `POST` | `/api/v1/storage/buckets` | Register a new S3 bucket with IAM Roles Mode or explicit AWS credentials | Bearer JWT (Admin) |
+| `PUT` | `/api/v1/storage/buckets/:id` | Update S3 bucket settings, credentials, IAM mode, or mapped projects | Bearer JWT (Admin) |
+| `PATCH` | `/api/v1/storage/buckets/:id/toggle` | Enable or disable an S3 bucket | Bearer JWT (Admin) |
+| `POST` | `/api/v1/storage/buckets/:id/test` | Run live AWS S3 `HeadBucket` & presigned URL connectivity probe | Bearer JWT (Admin) |
+| `DELETE` | `/api/v1/storage/buckets/:id` | Delete an S3 bucket and detach project/token mappings | Bearer JWT (Admin) |
+| `POST` | `/api/v1/storage/buckets/bulk-delete` | Bulk delete selected S3 buckets | Bearer JWT (Admin) |
+| `POST` | `/api/v1/storage/buckets/bulk-toggle` | Bulk enable or disable selected S3 buckets | Bearer JWT (Admin) |
 | `POST` | `/api/v1/auth/login` | Admin/Operator/Viewer authentication (rate limit: 10/min) | None |
 | `GET` | `/api/v1/auth/me` | Current session user profile & permissions | Bearer JWT |
 | `GET` | `/api/v1/dashboard/stats` | 24h & all-time summary KPIs | Bearer JWT |
@@ -851,6 +860,21 @@ Administrators can configure project mappings directly in the dashboard under **
 - `POST /api/v1/storage/test-bucket`: Test connectivity to any custom S3 bucket and region (`{ bucket, region }`).
 
 In the **API Keys Management** modal, selecting a project automatically shows its inherited S3 bucket badge, with an optional accordion to specify a direct bucket override for special vendor tokens.
+
+---
+
+### 🪣 Dedicated S3 Bucket Vaults Page (`S3 Buckets`)
+
+BackupPulse includes a dedicated **Amazon S3 Bucket Management** workspace accessible directly from the sidebar (**S3 Bucket Vaults**) and navigation bar (**S3 Buckets**):
+
+- **Full Bucket Registry (`s3_buckets`)**: Manage unlimited AWS S3 or S3-compatible buckets with independent AWS Regions, Storage Classes (`STANDARD`, `STANDARD_IA`, `GLACIER`, `DEEP_ARCHIVE`), Retention Policies, and Default Key Prefixes.
+- **Per-Bucket Authentication Mode**:
+  - 🛡️ **IAM Roles Mode (`useIamRole: true`)**: Relies exclusively on attached EC2 Instance Profile, ECS Task Role, or EKS IRSA without storing static AWS keys.
+  - 🔑 **Explicit Access Keys (`useIamRole: false`)**: Securely stores bucket-specific `AWS Access Key ID` and masked `AWS Secret Access Key` (with eye-reveal & preserve-on-edit controls) or falls back to global keys.
+- **Mapped vs. Unmapped Visibility**: Clearly displays whether each bucket is mapped to one or more Projects (`ProjectStorageConfig`) and/or API Tokens (`ApiKey`), or remains unmapped.
+- **Enabled / Disabled Governance Switch**: Enable or disable any bucket individually or in bulk; disabled buckets immediately block new presigned upload URLs.
+- **Advanced Filtering & Sorting**: Filter in real time by Search query, Region, Auth Mode (IAM Role vs Access Keys), Mapping Status (Mapped vs Unmapped), Enabled/Disabled state, Live Probe Health (`VERIFIED` / `FAILED` / `UNTESTED`), Storage Class, and Mapped Project, plus multi-field sorting.
+- **Bulk Operations & Professional Modals**: Supports row checkboxes, **Select All**, **Enable/Disable Selected**, **Delete Selected**, **Add / Edit Bucket** modal with inline project mapping & connection testing, **View Bucket Details** inspector popup (showing credentials, mapped projects, authorized tokens, live health check, and recent uploaded archives), and **Delete Confirmation** popup.
 
 ---
 

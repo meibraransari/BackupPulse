@@ -28,6 +28,7 @@ import { settingsRoutes } from './routes/settings.route';
 import { auditRoutes } from './routes/audit.route';
 import { rsyncRoutes } from './routes/rsync.route';
 import { storageRoutes } from './routes/storage.route';
+import { s3Service } from './services/s3.service';
 import { rsyncSchedulerService } from './services/rsync-scheduler.service';
 
 async function bootstrap() {
@@ -74,7 +75,7 @@ async function bootstrap() {
   await fastify.register(cors, {
     origin: true,
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
   // Enable JWT
@@ -209,6 +210,7 @@ async function bootstrap() {
 
     // Seed admin user and start background cron
     await seedInitialAdmin();
+    await s3Service.initS3Buckets();
     initCronJobs();
     await rsyncSchedulerService.initScheduler();
 

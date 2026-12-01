@@ -13,6 +13,10 @@ import {
   UserLoginLog,
   ApiKeyItem,
   ProjectStorageConfig,
+  S3BucketItem,
+  S3BucketDetail,
+  S3BucketStats,
+  S3BucketFilters,
   SlaHeatmapResponse,
   SystemSettingsResponse,
   AdminAuditLogItem,
@@ -526,10 +530,135 @@ export const api = {
     });
   },
 
-  async testS3Bucket(bucket: string, region?: string): Promise<{ success: boolean; message: string; details?: any }> {
+  async testS3Bucket(
+    bucket: string,
+    region?: string,
+    overrides?: {
+      useIamRole?: boolean;
+      awsAccessKeyId?: string;
+      awsSecretAccessKey?: string;
+      endpointUrl?: string;
+      bucketId?: string;
+    }
+  ): Promise<{ success: boolean; message: string; details?: any }> {
     return request('/api/v1/storage/test-bucket', {
       method: 'POST',
-      body: JSON.stringify({ bucket, region }),
+      body: JSON.stringify({ bucket, region, ...(overrides || {}) }),
+    });
+  },
+
+  // S3 Bucket Management Registry API
+  async getS3Buckets(filters: S3BucketFilters = {}): Promise<{
+    success: boolean;
+    data: S3BucketItem[];
+    stats: S3BucketStats;
+  }> {
+    const params = new URLSearchParams();
+    if (filters.search) params.append('search', filters.search);
+    if (filters.region && filters.region !== 'ALL') params.append('region', filters.region);
+    if (filters.authMode && filters.authMode !== 'ALL') params.append('authMode', filters.authMode);
+    if (filters.mappedStatus && filters.mappedStatus !== 'ALL') params.append('mappedStatus', filters.mappedStatus);
+    if (filters.enabledStatus && filters.enabledStatus !== 'ALL') params.append('enabledStatus', filters.enabledStatus);
+    if (filters.testStatus && filters.testStatus !== 'ALL') params.append('testStatus', filters.testStatus);
+    if (filters.storageClass && filters.storageClass !== 'ALL') params.append('storageClass', filters.storageClass);
+    if (filters.projectName && filters.projectName !== 'ALL') params.append('projectName', filters.projectName);
+    if (filters.sortBy) params.append('sortBy', filters.sortBy);
+    if (filters.sortOrder) params.append('sortOrder', filters.sortOrder);
+
+    return request<{ success: boolean; data: S3BucketItem[]; stats: S3BucketStats }>(
+      `/api/v1/storage/buckets?${params.toString()}`
+    );
+  },
+
+  async getS3BucketById(id: string): Promise<{ success: boolean; data: S3BucketDetail }> {
+    return request<{ success: boolean; data: S3BucketDetail }>(`/api/v1/storage/buckets/${id}`);
+  },
+
+  async createS3Bucket(payload: {
+    bucketName: string;
+    displayName?: string;
+    region?: string;
+    defaultPrefix?: string;
+    useIamRole?: boolean;
+    awsAccessKeyId?: string;
+    awsSecretAccessKey?: string;
+    endpointUrl?: string;
+    isEnabled?: boolean;
+    isDefault?: boolean;
+    storageClass?: string;
+    retentionDays?: number;
+    description?: string;
+    mappedProjects?: string[];
+  }): Promise<{ success: boolean; data: S3BucketItem; message: string }> {
+    return request('/api/v1/storage/buckets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateS3Bucket(
+    id: string,
+    payload: {
+      bucketName?: string;
+      displayName?: string;
+      region?: string;
+      defaultPrefix?: string;
+      useIamRole?: boolean;
+      awsAccessKeyId?: string;
+      awsSecretAccessKey?: string;
+      clearCredentials?: boolean;
+      endpointUrl?: string;
+      isEnabled?: boolean;
+      isDefault?: boolean;
+      storageClass?: string;
+      retentionDays?: number | null;
+      description?: string;
+      mappedProjects?: string[];
+    }
+  ): Promise<{ success: boolean; data: S3BucketItem; message: string }> {
+    return request(`/api/v1/storage/buckets/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async toggleS3Bucket(id: string, isEnabled: boolean): Promise<{ success: boolean; data: any; message: string }> {
+    return request(`/api/v1/storage/buckets/${id}/toggle`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isEnabled }),
+    });
+  },
+
+  async testS3BucketById(id: string): Promise<{
+    success: boolean;
+    message: string;
+    details?: any;
+    lastTestStatus?: string;
+    lastTestedAt?: string;
+  }> {
+    return request(`/api/v1/storage/buckets/${id}/test`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async deleteS3Bucket(id: string): Promise<{ success: boolean; message: string }> {
+    return request(`/api/v1/storage/buckets/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async bulkDeleteS3Buckets(ids: string[]): Promise<{ success: boolean; deletedCount: number; message: string }> {
+    return request('/api/v1/storage/buckets/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  },
+
+  async bulkToggleS3Buckets(ids: string[], isEnabled: boolean): Promise<{ success: boolean; updatedCount: number; message: string }> {
+    return request('/api/v1/storage/buckets/bulk-toggle', {
+      method: 'POST',
+      body: JSON.stringify({ ids, isEnabled }),
     });
   },
 

@@ -62,6 +62,34 @@ model ProjectStorageConfig {
   @@map("project_storage_configs")
 }
 
+model S3Bucket {
+  id                 String    @id @default(uuid())
+  bucketName         String    @unique @map("bucket_name")
+  displayName        String?   @map("display_name")
+  region             String    @default("ap-south-1")
+  defaultPrefix      String    @default("backups") @map("default_prefix")
+  useIamRole         Boolean   @default(false) @map("use_iam_role")
+  awsAccessKeyId     String?   @map("aws_access_key_id")
+  awsSecretAccessKey String?   @map("aws_secret_access_key")
+  endpointUrl        String?   @map("endpoint_url")
+  isEnabled          Boolean   @default(true) @map("is_enabled")
+  isDefault          Boolean   @default(false) @map("is_default")
+  storageClass       String    @default("STANDARD") @map("storage_class")
+  retentionDays      Int?      @map("retention_days")
+  description        String?
+  lastTestedAt       DateTime? @map("last_tested_at")
+  lastTestStatus     String    @default("UNTESTED") @map("last_test_status")
+  lastTestMessage    String?   @map("last_test_message")
+  createdBy          String?   @map("created_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@index([region])
+  @@index([isEnabled])
+  @@index([useIamRole])
+  @@map("s3_buckets")
+}
+
 model BackupReport {
   id              String   @id @default(uuid())
   serverId        String   @map("server_id")

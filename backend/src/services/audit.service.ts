@@ -41,6 +41,7 @@ export function sanitizeAuditDetails(obj: any): any {
     if (
       lowerKey.includes('password') ||
       lowerKey.includes('secret') ||
+      lowerKey.includes('accesskey') ||
       lowerKey.includes('token') ||
       lowerKey.includes('privatekey') ||
       lowerKey.includes('authorization') ||

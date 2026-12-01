@@ -19,12 +19,13 @@ import {
   Database,
   Terminal,
   CornerDownLeft,
+  Cloud,
 } from 'lucide-react';
 
 export interface CommandPaletteModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onNavigateTab: (tab: 'telemetry' | 'drills' | 'fleet' | 'users' | 'settings' | 'audit') => void;
+  onNavigateTab: (tab: 'telemetry' | 'buckets' | 'drills' | 'fleet' | 'users' | 'settings' | 'audit') => void;
   onOpenModal: (
     modal: 'deploy' | 'apikeys' | 'housekeeping' | 'notifications' | 'profile' | 'wallboard'
   ) => void;
@@ -88,6 +89,19 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         badge: 'View',
         action: () => {
           onNavigateTab('telemetry');
+          onClose();
+        },
+      },
+      {
+        id: 'nav-buckets',
+        category: 'Navigation',
+        title: 'Amazon S3 Bucket Management',
+        subtitle: 'Manage S3 buckets, IAM roles, keys, mappings, and vault status',
+        icon: Cloud,
+        badge: 'Storage',
+        badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+        action: () => {
+          onNavigateTab('buckets');
           onClose();
         },
       },
