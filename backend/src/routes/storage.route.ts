@@ -313,26 +313,6 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
     },
   }, handlePresignedUrlRequest);
 
-  // Direct alias under /api/v1/backups/presigned-url for intuitive client integration
-  fastify.post('/api/v1/backups/presigned-url', { schema: presignedUrlSchema }, handlePresignedUrlRequest);
-  fastify.get('/api/v1/backups/presigned-url', {
-    schema: {
-      ...presignedUrlSchema,
-      body: undefined,
-      querystring: {
-        type: 'object',
-        required: ['filename'],
-        properties: {
-          filename: { type: 'string', description: 'Name of the backup archive file' },
-          contentType: { type: 'string', description: 'MIME type' },
-          expiresIn: { type: 'integer', description: 'Expiration in seconds' },
-          prefix: { type: 'string', description: 'S3 key prefix' },
-          token: { type: 'string', description: 'API Token' },
-        },
-      },
-    },
-  }, handlePresignedUrlRequest);
-
   // ==============================================================================
   // Multi-Bucket Project Storage Configuration CRUD Endpoints (Option C)
   // ==============================================================================

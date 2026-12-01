@@ -709,7 +709,6 @@ Exposed directly within the **Deploy New Server Wizard** under the **🩺 Pre-Fl
 | `POST` | `/api/v1/backups/report` | Telemetry ingestion from shell script (rate limit: 120/min, scoped/master key) | `x-api-key` |
 | `POST` | `/api/v1/storage/s3/presigned-url` | Generate S3 PutObject presigned URL after client token validation | `x-api-key` / Scoped Token / Bearer JWT |
 | `GET` | `/api/v1/storage/s3/presigned-url` | Query-param variant of presigned URL generation | `x-api-key` / Scoped Token / Bearer JWT |
-| `POST` | `/api/v1/backups/presigned-url` | Direct backup alias for presigned URL generation | `x-api-key` / Scoped Token / Bearer JWT |
 | `GET` | `/api/v1/storage/projects` | List all project S3 bucket mappings (Option C Hierarchical Hybrid) | Bearer JWT (Admin/Operator) |
 | `POST` | `/api/v1/storage/projects` | Create or update project S3 bucket & region mapping | Bearer JWT (Admin) |
 | `DELETE` | `/api/v1/storage/projects/:id` | Remove project S3 bucket mapping | Bearer JWT (Admin) |
@@ -882,8 +881,7 @@ BackupPulse includes a dedicated **Amazon S3 Bucket Management** workspace acces
 
 #### Endpoints
 - Primary: `POST /api/v1/storage/s3/presigned-url`
-- Convenience Alias: `POST /api/v1/backups/presigned-url`
-- GET Alias: `GET /api/v1/storage/s3/presigned-url?filename=...`
+- GET Variant: `GET /api/v1/storage/s3/presigned-url?filename=...`
 
 #### Authentication Methods
 Clients can supply their token using any of the following standard mechanisms:
