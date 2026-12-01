@@ -6,8 +6,10 @@ import { s3Service, maskSecretValue, maskAccessKeyPreview } from '../services/s3
 import { recordAuditLog, getRequestMetadata } from '../services/audit.service';
 
 /**
- * Validates token against either the Master Ingestion API Key
- * or Scoped API Keys stored in the database.
+ * Validates token against:
+ * 1. Dashboard/Swagger JWT Bearer session (if Authorization: Bearer <jwt> is valid)
+ * 2. Master Ingestion API Key (via x-api-key header, Bearer header, body, or query)
+ * 3. Scoped API Keys stored in the database (bkp_...)
  */
 async function authenticateToken(request: FastifyRequest): Promise<{
   isValid: boolean;
@@ -16,17 +18,36 @@ async function authenticateToken(request: FastifyRequest): Promise<{
   keyRecord?: any;
   error?: string;
 }> {
-  // 1. Check if authenticated via JWT (admin or dashboard operator)
-  const reqUser = (request as any).user;
-  if (reqUser && reqUser.username) {
+  // 1. Check if already verified by Fastify or verify Authorization Bearer JWT
+  const existingUser = (request as any).user;
+  if (existingUser && existingUser.username) {
     return {
       isValid: true,
-      isMaster: reqUser.role === 'admin',
-      username: reqUser.username,
+      isMaster: existingUser.role === 'admin',
+      username: existingUser.username,
     };
   }
 
-  // 2. Extract token from Headers, Body, or Query
+  if (
+    request.headers.authorization &&
+    request.headers.authorization.toLowerCase().startsWith('bearer ')
+  ) {
+    try {
+      await request.jwtVerify();
+      const jwtUser = (request as any).user;
+      if (jwtUser && jwtUser.username) {
+        return {
+          isValid: true,
+          isMaster: jwtUser.role === 'admin',
+          username: jwtUser.username,
+        };
+      }
+    } catch {
+      // Not a signed JWT (e.g., client sent Bearer bkp_<apiKey>); continue to API key checks below
+    }
+  }
+
+  // 2. Extract API token from Headers, Body, or Query
   let token = (request.headers['x-api-key'] as string) || '';
   if (!token && request.headers.authorization) {
     const parts = request.headers.authorization.split(' ');
@@ -52,7 +73,8 @@ async function authenticateToken(request: FastifyRequest): Promise<{
       isValid: false,
       isMaster: false,
       username: 'anonymous',
-      error: 'Unauthorized: Missing API token. Please provide x-api-key header or Bearer token.',
+      error:
+        'Unauthorized: Missing API token or JWT. Click Authorize in Swagger (apiKeyAuth / bearerAuth) or pass x-api-key header / token parameter.',
     };
   }
 
@@ -110,30 +132,90 @@ async function authenticateToken(request: FastifyRequest): Promise<{
 }
 
 export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
-  const presignedUrlSchema = {
-    description:
-      'Generate an Amazon AWS S3 Presigned PUT URL allowing backup clients and servers to upload zip/tar archives directly to AWS S3. Validates client against Master API Key or Scoped API Tokens.',
-    tags: ['Storage & Presigned URLs'],
-    headers: {
+  const presignedResponseSchemas = {
+    200: {
       type: 'object',
       properties: {
-        'x-api-key': {
-          type: 'string',
-          description: 'Client API Token created in BackupPulse or Master Ingestion Key',
+        success: { type: 'boolean' },
+        presignedUrl: { type: 'string' },
+        key: { type: 'string' },
+        bucket: { type: 'string' },
+        region: { type: 'string' },
+        projectName: { type: 'string' },
+        serverName: { type: 'string' },
+        resolutionSource: { type: 'string' },
+        expiresIn: { type: 'integer' },
+        uploadMethod: { type: 'string' },
+        headers: {
+          type: 'object',
+          properties: {
+            'Content-Type': { type: 'string' },
+          },
         },
-        authorization: {
-          type: 'string',
-          description: 'Bearer <token> alternative authentication',
-        },
+        curlExample: { type: 'string' },
+        message: { type: 'string' },
       },
     },
+    400: {
+      type: 'object',
+      properties: {
+        error: { type: 'string' },
+      },
+    },
+    401: {
+      type: 'object',
+      properties: {
+        error: { type: 'string' },
+      },
+    },
+    403: {
+      type: 'object',
+      properties: {
+        error: { type: 'string' },
+      },
+    },
+    500: {
+      type: 'object',
+      properties: {
+        error: { type: 'string' },
+      },
+    },
+  };
+
+  const presignedSecurity: Array<Record<string, string[]>> = [{ apiKeyAuth: [] }, { bearerAuth: [] }];
+
+  const presignedPostSchema = {
+    description:
+      'Generate an Amazon AWS S3 Presigned PUT URL allowing backup clients and servers to upload zip/tar archives directly to AWS S3. Authenticate via Swagger Authorize (x-api-key or Bearer JWT), x-api-key header, or token field in body.',
+    tags: ['Storage & Presigned URLs'],
+    security: presignedSecurity,
     body: {
       type: 'object',
       required: ['filename'],
       properties: {
         filename: {
           type: 'string',
-          description: 'Name of the backup archive file (e.g. production_db_20261130.zip)',
+          description: 'Name of the backup archive file (e.g. production_db_20261201.zip)',
+        },
+        projectName: {
+          type: 'string',
+          description: 'Project identifier (used for S3 bucket routing & key path; auto-inherited if using project-scoped API token)',
+        },
+        project_name: {
+          type: 'string',
+          description: 'Snake_case alias for projectName',
+        },
+        serverName: {
+          type: 'string',
+          description: 'Optional server/hostname identifier for S3 metadata tagging',
+        },
+        server_name: {
+          type: 'string',
+          description: 'Snake_case alias for serverName',
+        },
+        bucket: {
+          type: 'string',
+          description: 'Optional target S3 bucket override (Master key / Admin only)',
         },
         contentType: {
           type: 'string',
@@ -150,95 +232,105 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
           description: 'Optional S3 key folder prefix (default: backups)',
           default: 'backups',
         },
-        projectName: {
-          type: 'string',
-          description: 'Optional project identifier for S3 metadata tagging',
-        },
-        serverName: {
-          type: 'string',
-          description: 'Optional server/hostname identifier for S3 metadata tagging',
-        },
         token: {
           type: 'string',
-          description: 'Optional API token in body if not passing in headers',
+          description: 'Optional API token in body if not using Authorize / x-api-key header',
+        },
+        apiKey: {
+          type: 'string',
+          description: 'Alternative field name for API token',
         },
       },
     },
-    response: {
-      200: {
-        type: 'object',
-        properties: {
-          success: { type: 'boolean' },
-          presignedUrl: { type: 'string' },
-          key: { type: 'string' },
-          bucket: { type: 'string' },
-          region: { type: 'string' },
-          expiresIn: { type: 'integer' },
-          uploadMethod: { type: 'string' },
-          headers: {
-            type: 'object',
-            properties: {
-              'Content-Type': { type: 'string' },
-            },
-          },
-          curlExample: { type: 'string' },
-          message: { type: 'string' },
-        },
-      },
-      400: {
-        type: 'object',
-        properties: {
-          error: { type: 'string' },
-        },
-      },
-      401: {
-        type: 'object',
-        properties: {
-          error: { type: 'string' },
-        },
+    response: presignedResponseSchemas,
+  };
+
+  const presignedGetSchema = {
+    description:
+      'GET variant to generate an Amazon AWS S3 Presigned PUT URL via query parameters. Authenticate via Swagger Authorize (x-api-key or Bearer JWT) or token query parameter.',
+    tags: ['Storage & Presigned URLs'],
+    security: presignedSecurity,
+    querystring: {
+      type: 'object',
+      required: ['filename'],
+      properties: {
+        filename: { type: 'string', description: 'Name of the backup archive file (e.g. db_20261201.zip)' },
+        projectName: { type: 'string', description: 'Project identifier for bucket routing & S3 key path' },
+        project_name: { type: 'string', description: 'Snake_case alias for projectName' },
+        serverName: { type: 'string', description: 'Optional server/hostname identifier' },
+        server_name: { type: 'string', description: 'Snake_case alias for serverName' },
+        bucket: { type: 'string', description: 'Optional target S3 bucket override (Master key / Admin only)' },
+        contentType: { type: 'string', description: 'MIME type (e.g. application/zip)' },
+        expiresIn: { type: 'integer', description: 'Expiration in seconds (60 - 86400)' },
+        prefix: { type: 'string', description: 'S3 key prefix (default: backups)' },
+        token: { type: 'string', description: 'API Token if not passing in header' },
+        apiKey: { type: 'string', description: 'Alternative API Token query parameter' },
       },
     },
+    response: presignedResponseSchemas,
   };
 
   const handlePresignedUrlRequest = async (request: FastifyRequest, reply: FastifyReply) => {
-    // 1. Authenticate Token
+    // 1. Authenticate Token or JWT
     const authResult = await authenticateToken(request);
     if (!authResult.isValid) {
       return reply.status(401).send({ error: authResult.error || 'Unauthorized: Invalid API Token' });
     }
 
-    // 2. Extract parameters (supports POST body or GET query)
+    // 2. Extract parameters (supports POST body or GET query, both camelCase and snake_case)
     const body = (request.body || {}) as any;
     const query = (request.query || {}) as any;
 
     const filename = (body.filename || query.filename || query.file || '').trim();
     if (!filename) {
       return reply.status(400).send({
-        error: 'Missing required parameter: "filename" (e.g. backup_20261130.zip)',
+        error: 'Missing required parameter: "filename" (e.g. backup_20261201.zip)',
       });
     }
 
     const contentType = body.contentType || query.contentType;
-    const expiresIn = body.expiresIn || query.expiresIn;
-    const prefix = body.prefix || query.prefix;
-    const projectName = body.projectName || query.projectName || authResult.keyRecord?.projectName;
-    const serverName = body.serverName || query.serverName || authResult.keyRecord?.serverId;
+    const rawExpiresIn = body.expiresIn !== undefined && body.expiresIn !== '' ? body.expiresIn : query.expiresIn;
+    const expiresIn =
+      rawExpiresIn !== undefined && rawExpiresIn !== '' && !isNaN(Number(rawExpiresIn))
+        ? Number(rawExpiresIn)
+        : undefined;
+
+    const prefix = body.prefix !== undefined ? body.prefix : query.prefix;
+    const rawProjectName =
+      body.projectName || body.project_name || query.projectName || query.project_name || authResult.keyRecord?.projectName;
+    const projectName = rawProjectName ? String(rawProjectName).trim() : undefined;
+
+    const rawServerName =
+      body.serverName || body.server_name || query.serverName || query.server_name || authResult.keyRecord?.serverId;
+    const serverName = rawServerName ? String(rawServerName).trim() : undefined;
+
     const requestedBucket = body.bucket || query.bucket;
 
     // Security check: If keyRecord is scoped to a specific project, ensure client doesn't attempt to spoof another project
-    if (authResult.keyRecord?.projectName && projectName && authResult.keyRecord.projectName !== projectName) {
+    if (
+      authResult.keyRecord?.projectName &&
+      projectName &&
+      authResult.keyRecord.projectName.toLowerCase() !== projectName.toLowerCase()
+    ) {
       return reply.status(403).send({
         error: `Forbidden: This API token is scoped exclusively to project "${authResult.keyRecord.projectName}" and cannot generate upload URLs for project "${projectName}".`,
       });
     }
 
     // 3. Resolve Storage Configuration via Option C (Hierarchical Hybrid Cascade)
-    const storageConfig = await s3Service.resolveStorageConfig({
-      tokenRecord: authResult.keyRecord,
-      requestedProject: projectName,
-      requestedBucket,
-      isMaster: authResult.isMaster,
-    });
+    let storageConfig;
+    try {
+      storageConfig = await s3Service.resolveStorageConfig({
+        tokenRecord: authResult.keyRecord,
+        requestedProject: projectName,
+        requestedBucket,
+        isMaster: authResult.isMaster,
+      });
+    } catch (err: any) {
+      return reply.status(400).send({
+        error: err.message || 'Failed to resolve S3 bucket configuration.',
+      });
+    }
 
     // 4. Generate Presigned URL via S3 Service
     try {
@@ -247,9 +339,9 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
         bucket: storageConfig.bucket,
         region: storageConfig.region,
         contentType,
-        expiresIn: expiresIn ? parseInt(expiresIn, 10) : undefined,
-        prefix: prefix || storageConfig.prefix || 'backups',
-        projectName,
+        expiresIn,
+        prefix: prefix !== undefined && prefix !== '' ? prefix : storageConfig.prefix || 'backups',
+        projectName: projectName || storageConfig.projectName,
         serverName,
         useIamRole: storageConfig.useIamRole,
         awsAccessKeyId: storageConfig.awsAccessKeyId,
@@ -271,6 +363,8 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
           bucket: result.bucket,
           region: result.region,
           key: result.key,
+          projectName: result.projectName || projectName || null,
+          serverName: result.serverName || serverName || null,
           expiresIn: result.expiresIn,
           authenticatedAs: authResult.username,
           isMaster: authResult.isMaster,
@@ -281,6 +375,8 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
 
       return reply.send({
         ...result,
+        projectName: result.projectName || projectName || storageConfig.projectName,
+        serverName: result.serverName || serverName,
         resolutionSource: storageConfig.source,
         message: 'Presigned upload URL generated successfully. Use HTTP PUT with provided headers to upload your archive.',
       });
@@ -292,26 +388,10 @@ export async function storageRoutes(fastify: FastifyInstance): Promise<void> {
   };
 
   // Primary API endpoint: POST /api/v1/storage/s3/presigned-url
-  fastify.post('/api/v1/storage/s3/presigned-url', { schema: presignedUrlSchema }, handlePresignedUrlRequest);
+  fastify.post('/api/v1/storage/s3/presigned-url', { schema: presignedPostSchema }, handlePresignedUrlRequest);
 
   // Convenient GET support: GET /api/v1/storage/s3/presigned-url?filename=...
-  fastify.get('/api/v1/storage/s3/presigned-url', {
-    schema: {
-      ...presignedUrlSchema,
-      body: undefined,
-      querystring: {
-        type: 'object',
-        required: ['filename'],
-        properties: {
-          filename: { type: 'string', description: 'Name of the backup archive file' },
-          contentType: { type: 'string', description: 'MIME type' },
-          expiresIn: { type: 'integer', description: 'Expiration in seconds' },
-          prefix: { type: 'string', description: 'S3 key prefix' },
-          token: { type: 'string', description: 'API Token' },
-        },
-      },
-    },
-  }, handlePresignedUrlRequest);
+  fastify.get('/api/v1/storage/s3/presigned-url', { schema: presignedGetSchema }, handlePresignedUrlRequest);
 
   // ==============================================================================
   // Multi-Bucket Project Storage Configuration CRUD Endpoints (Option C)

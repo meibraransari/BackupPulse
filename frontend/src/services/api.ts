@@ -486,6 +486,9 @@ export const api = {
   // S3 Presigned URL Generation
   async getS3PresignedUrl(params: {
     filename: string;
+    projectName?: string;
+    serverName?: string;
+    bucket?: string;
     contentType?: string;
     expiresIn?: number;
     prefix?: string;
@@ -496,6 +499,9 @@ export const api = {
     key: string;
     bucket: string;
     region: string;
+    projectName?: string;
+    serverName?: string;
+    resolutionSource?: string;
     expiresIn: number;
     uploadMethod: string;
     curlExample: string;

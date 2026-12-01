@@ -26,6 +26,8 @@ export interface PresignedUrlResult {
   key: string;
   bucket: string;
   region: string;
+  projectName?: string;
+  serverName?: string;
   expiresIn: number;
   uploadMethod: 'PUT';
   headers: {
@@ -372,9 +374,23 @@ class S3Service {
       rawFilename = `backup_${Date.now()}.zip`;
     }
 
-    // Object key formatting
-    const prefix = params.prefix ? params.prefix.replace(/^\/+|\/+$/g, '') : 'backups';
-    const key = prefix ? `${prefix}/${rawFilename}` : rawFilename;
+    // Object key formatting (includes projectName segment when supplied)
+    const prefix = params.prefix !== undefined ? params.prefix.replace(/^\/+|\/+$/g, '') : 'backups';
+    const cleanProject = params.projectName
+      ? params.projectName.trim().replace(/[\/\\]+/g, '-').replace(/^\.+/, '')
+      : '';
+
+    const keySegments: string[] = [];
+    if (prefix) keySegments.push(prefix);
+    if (
+      cleanProject &&
+      prefix.toLowerCase() !== cleanProject.toLowerCase() &&
+      !prefix.toLowerCase().endsWith(`/${cleanProject.toLowerCase()}`)
+    ) {
+      keySegments.push(cleanProject);
+    }
+    keySegments.push(rawFilename);
+    const key = keySegments.join('/');
 
     // Detect or default content type
     let contentType = params.contentType?.trim();
@@ -418,6 +434,8 @@ class S3Service {
       key,
       bucket,
       region,
+      ...(cleanProject ? { projectName: cleanProject } : {}),
+      ...(params.serverName?.trim() ? { serverName: params.serverName.trim() } : {}),
       expiresIn,
       uploadMethod: 'PUT',
       headers: {

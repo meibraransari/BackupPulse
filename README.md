@@ -907,18 +907,21 @@ Clients can supply their token using any of the following standard mechanisms:
 | `filename` | `string` | **Yes** | Target archive filename (e.g. `db_backup.zip`). Sanitized automatically. |
 | `contentType` | `string` | No | MIME content type (default: `application/zip` or auto-detected by extension). |
 | `expiresIn` | `integer` | No | Expiration lifetime in seconds (min: 60s, max: 86400s / 24h, default: 900s / 15m). |
-| `prefix` | `string` | No | Folder prefix in bucket (default: `backups`). Files are partitioned by `prefix/YYYY/MM/`. |
-| `projectName` | `string` | No | Project name tagged to S3 object metadata. |
+| `prefix` | `string` | No | Folder prefix in bucket (default: `backups`). When `projectName` is provided, objects upload to `<prefix>/<projectName>/<filename>`. |
+| `projectName` | `string` | No | Project name used for S3 bucket routing, object key path, and metadata tagging. |
 | `serverName` | `string` | No | Server hostname tagged to S3 object metadata. |
 
 #### Successful Response (`200 OK`)
 ```json
 {
   "success": true,
-  "presignedUrl": "https://backuppulse-bucket.s3.ap-south-1.amazonaws.com/backups/2026/11/production_app_20261130_1733000000000.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=...",
-  "key": "backups/2026/11/production_app_20261130_1733000000000.zip",
+  "presignedUrl": "https://backuppulse-bucket.s3.ap-south-1.amazonaws.com/backups/ecommerce-production/production_app_20261130.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=...",
+  "key": "backups/ecommerce-production/production_app_20261130.zip",
   "bucket": "backuppulse-bucket",
   "region": "ap-south-1",
+  "projectName": "ecommerce-production",
+  "serverName": "prod-app-server-01",
+  "resolutionSource": "PROJECT_MAPPING",
   "expiresIn": 900,
   "uploadMethod": "PUT",
   "headers": {
