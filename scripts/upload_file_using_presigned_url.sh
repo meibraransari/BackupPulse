@@ -28,7 +28,8 @@ fi
 echo "API Response: $RESPONSE"
 
 # Extract presigned URL from JSON response
-PRESIGNED_URL=$(echo "$RESPONSE" | jq -r '.presigned_url // .url // empty')
+#PRESIGNED_URL=$(echo "$RESPONSE" | jq -r '.presigned_url // .url // empty')
+PRESIGNED_URL=$(echo "$RESPONSE" | jq -r '.presignedUrl // .presigned_url // .url // empty')
 
 if [ -z "$PRESIGNED_URL" ]; then
     echo "ERROR: Presigned URL not found in API response"
